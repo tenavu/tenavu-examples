@@ -56,7 +56,6 @@ Settings, as environment variables of `docker compose up`:
 | `TENAVU_ENVIRONMENT_NAME` | `local` | `deployment.environment.name` of every event |
 | `TENAVU_POLICY_MODE` | `default` | `strict` redacts everything the policy does not `allow` |
 | `TENAVU_PAYLOAD_ENABLED` | `false` | lets DEBUG events carry `tenavu.payload` |
-| `TENAVU_LOG_FORMAT` | `json` | `text` writes each event as a line for people, with the MDC: see [Two renderings](#two-renderings) |
 | `TENAVU_LOG_LEVEL` | `INFO` | `DEBUG` shows the DEBUG events |
 | `TENAVU_HASH_KEY` | a demonstration key | the key of `hash`; never use the demonstration one for real data |
 
@@ -75,8 +74,7 @@ Then read the events:
 docker compose logs --no-log-prefix payments | grep '] tenavu.logger: '
 ```
 
-Each event is one JSON object after `tenavu.logger: ` (or, in the `text` rendering, one line: see
-[Two renderings](#two-renderings)).
+Each event is one JSON object after `tenavu.logger: ` (see [Reading an event](#reading-an-event)).
 
 | Request | Status | What to look for in the events |
 |---|---|---|
@@ -128,41 +126,18 @@ Mule event.
 - No flow here is started by a file, scheduler or queue; one that is writes `consumer.start` and
   `consumer.end` instead of `server.start` and `server.end`.
 
-## Two renderings
+## Reading an event
 
-`tenavu.log.format` chooses how every event is written: `json` (the default) or `text`. Both are the
-same event, after masking.
-
-```bash
-docker compose up --build                          # json
-TENAVU_LOG_FORMAT=text docker compose up --build   # text
-```
-
-(`docker compose down` between the two.) Without Docker, `-M-Dtenavu.log.format=text`. A `json` line,
-`server.end` of `payments/approved`:
+Every event is one line of JSON, so that a program reads it as it is and a person can paste it into
+any editor that indents JSON (or pipe the log through `jq`). The `server.end` of `payments/approved`:
 
 ```
 {"timestamp":"2026-12-04T20:56:52.812Z","severity_text":"INFO","severity_number":9,"body":"Payment approved","service.name":"payments-app","service.version":"1.0.0-SNAPSHOT","deployment.environment.name":"local","tenavu.contract.version":"1.0","tenavu.correlation_id":"3b650b50-f025-11f1-b4d8-be98d499427e","tenavu.flow.name":"payments-flow","otel.event.name":"payments.payment_finished","tenavu.trace_point":"server.end","tenavu.process.stage":"PAYMENT_COMPLETED","http.response.status_code":201,"tenavu.duration_ms":181,"tenavu.media_type":"application/json","app.order.id":"ORDER-1001","tenavu.outcome":"success"}
 ```
 
-The same event as `text`, from another run (so the ids and the duration differ):
-
-```
-2026-12-04T20:57:32.704Z INFO server.end Payment approved correlation_id=53229eb0-f025-11f1-a374-82e66b46757e app.order.id=ORDER-1001 http.response.status_code=201 otel.event.name=payments.payment_finished tenavu.duration_ms=212 tenavu.flow.name=payments-flow tenavu.media_type=application/json tenavu.outcome=success tenavu.process.stage=PAYMENT_COMPLETED
-```
-
-The `text` line is for people: the timestamp, level, trace point and message, the correlation id in
-full, then every other field as `key=value`, sorted. A program reads the `json` line or the MDC, never
-the `text` line. While the line is written the connector also puts each field of the event into the
-log4j2 thread context, and [`log4j2.xml`](payments-app/src/main/resources/log4j2.xml) uses two of them
-when the format is `text`:
-
-```
-INFO  2026-12-04 20:57:32,707 [[MuleRuntime].uber.06: [payments-app].payments-flow.CPU_LITE @75c60d23] [server.end ] tenavu.logger: 2026-12-04T20:57:32.704Z INFO server.end Payment approved correlation_id=...
-```
-
-The brackets before `tenavu.logger:` are `%X{tenavu.trace_point} %X{http.route}` (the route is only on
-`server.start`). In `json` the pattern has no MDC and the connector does not touch the thread context.
+The application gave the message, the event name, the trace point, the process stage and
+`app.order.id`; the connector filled the rest, including the status, the duration since
+`server.start` and the outcome.
 
 ## Run it on your own Mule CE
 
@@ -259,7 +234,7 @@ ANYPOINT_ORG_ID=<business group id> MAVEN_SETTINGS=<your settings file> CLOUDHUB
 ```
 
 The script publishes the application to your Exchange (as `payments-app`, `1.0.0-SNAPSHOT`) and
-deploys it as `tenavu-payments-example` with one replica of 0.1 vCore. Add `CLOUDHUB_LOG_FORMAT=text` for the `text` rendering (the default is `json`). Only the API is
+deploys it as `tenavu-payments-example` with one replica of 0.1 vCore. Only the API is
 public: the simulated card processor listens on the loopback address. Running the script again publishes the
 same `-SNAPSHOT` again and redeploys. Without `TENAVU_HASH_KEY` each deployment gets a random key, so
 the `hmac:` values change between deployments. In Bruno, put the public URL
@@ -274,9 +249,9 @@ Exchange until you delete it there.
 
 | Where | How | Date |
 |---|---|---|
-| Mule CE 4.9.0, Java 17, connector `673314f` | MUnit (10 tests), and the collection against the Docker image, in `json` and in `text`: 30 events each | 2026-12-04 |
+| Mule CE 4.9.0, Java 17, connector `673314f` | MUnit (10 tests), and the collection against the Docker image: 30 events | 2026-12-04 |
 | CE, `strict` mode with DEBUG payload | the collection against the Docker image, `TENAVU_POLICY_MODE=strict TENAVU_PAYLOAD_ENABLED=true TENAVU_LOG_LEVEL=DEBUG` | 2026-12-04 |
-| CloudHub 2.0, Mule 4.9.17 LTS, Java 17 | the collection with the earlier trace point names (`START`, `BEFORE_REQUEST`…): 21 events, all valid against the contract's event schema, `log-request` included. **Not run again with the trace points of this version** | 2026-12-04 |
+| CloudHub 2.0, Mule 4.9.17 LTS, Java 17, connector `673314f` | the collection: 30 events, all valid against the contract's event schema, masking as in Docker | 2026-12-04 |
 
 Not checked: a company policy from a jar here (the connector's own tests cover it on CE), the hash
 key from the Secure Configuration Properties module, other runtimes, more than one replica.

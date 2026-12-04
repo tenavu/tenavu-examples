@@ -4,8 +4,7 @@
 #   ANYPOINT_ORG_ID   your business group id
 #   MAVEN_SETTINGS    a Maven settings file whose server "anypoint-exchange-v3" holds your credential
 # Optional: CLOUDHUB_ENVIRONMENT (Sandbox), CLOUDHUB_TARGET (Cloudhub-US-East-2),
-#   CLOUDHUB_APPLICATION (tenavu-payments-example), CLOUDHUB_LOG_FORMAT (json or text, default json),
-#   TENAVU_HASH_KEY (a random one when unset).
+#   CLOUDHUB_APPLICATION (tenavu-payments-example), TENAVU_HASH_KEY (a random one when unset).
 # The application gets a public URL with no authentication: send test data only, delete it after.
 set -eu
 : "${ANYPOINT_ORG_ID:?set ANYPOINT_ORG_ID}"
@@ -28,8 +27,7 @@ run() {
     -Danypoint.org="$ANYPOINT_ORG_ID" \
     -Dcloudhub.environment="${CLOUDHUB_ENVIRONMENT:-Sandbox}" \
     -Dcloudhub.target="${CLOUDHUB_TARGET:-Cloudhub-US-East-2}" \
-    -Dcloudhub.application="${CLOUDHUB_APPLICATION:-tenavu-payments-example}" \
-    -Dcloudhub.log.format="${CLOUDHUB_LOG_FORMAT:-json}" "$@"
+    -Dcloudhub.application="${CLOUDHUB_APPLICATION:-tenavu-payments-example}" "$@"
 }
 # First publishes the application to Exchange, then deploys what was published.
 run
