@@ -40,6 +40,7 @@ assert {
 }
 
 docs {
-  AFTER_REQUEST at ERROR with error.type HTTP:FORBIDDEN, then WARN with outcome declined.
+  client.end at ERROR with error.type HTTP:FORBIDDEN, then error at WARN, then server.end at WARN with
+  status 402 and outcome declined.
   Test data only: 4111111111111111 is a published test card number.
 }
