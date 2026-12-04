@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The Maven settings of this repository: no server, no credential, no mirror, no profile.
+  .mvn/maven.config makes Maven read this file instead of the user's and the global settings,
+  so a build here does not sign in to a private repository. maven.config also gives the build its
+  own local repository (.build/m2), so artifacts already in your ~/.m2 are not used.
+  Behind a proxy or a mirror of your own, pass your file on the command line: mvn -s <file>.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd"/>

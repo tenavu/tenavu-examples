@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The events also go to a file, which the tests read back. Synchronous, so a line is there when the test looks. -->
+<Configuration>
+  <Appenders>
+    <Console name="Console" target="SYSTEM_OUT">
+      <PatternLayout pattern="%-5p %c: %m%n"/>
+    </Console>
+    <File name="Lines" fileName="${sys:tenavu.logger.lines:-target/tenavu-logger-lines.log}">
+      <PatternLayout pattern="%m%n" charset="UTF-8"/>
+    </File>
+  </Appenders>
+  <Loggers>
+    <Logger name="tenavu.logger" level="INFO" additivity="false">
+      <AppenderRef ref="Lines"/>
+      <AppenderRef ref="Console"/>
+    </Logger>
+    <Root level="WARN">
+      <AppenderRef ref="Console"/>
+    </Root>
+  </Loggers>
+</Configuration>

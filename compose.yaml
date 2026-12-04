@@ -1,0 +1,19 @@
+# docker compose up --build   (after: mvn -f payments-app/pom.xml clean verify)
+services:
+  payments:
+    # The CE 4.9.0 distribution has no native wrapper for Linux on ARM: on Apple Silicon and other
+    # ARM machines this runs as x86-64, emulated, and starts more slowly.
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:${PAYMENTS_PORT:-8091}:8081"
+    environment:
+      TENAVU_ENVIRONMENT_NAME: ${TENAVU_ENVIRONMENT_NAME:-local}
+      TENAVU_POLICY_MODE: ${TENAVU_POLICY_MODE:-}
+      TENAVU_PAYLOAD_ENABLED: ${TENAVU_PAYLOAD_ENABLED:-}
+      TENAVU_LOG_LEVEL: ${TENAVU_LOG_LEVEL:-}
+      TENAVU_HASH_KEY: ${TENAVU_HASH_KEY:-demo-only-key}

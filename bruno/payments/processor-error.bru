@@ -1,0 +1,45 @@
+meta {
+  name: Processor error
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/payments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer synthetic-token-123456789
+}
+
+body:json {
+  {
+    "orderId": "ORDER-1003",
+    "amount": 25.5,
+    "currency": "GBP",
+    "simulate": "error",
+    "customerReference": "CUST-SYNTHETIC-77",
+    "card": {
+      "number": "4111111111111111",
+      "expiry": "12/30",
+      "cvv": "987",
+      "holderName": "Jane Example"
+    },
+    "customer": {
+      "email": "jane.example@example.com",
+      "phone": "+447700900123",
+      "postcode": "ZZ1 1ZZ"
+    }
+  }
+}
+
+assert {
+  res.status: eq 502
+}
+
+docs {
+  error.type HTTP:INTERNAL_SERVER_ERROR. The event has a fixed message and the error type, never the error's description.
+  Test data only: 4111111111111111 is a published test card number.
+}

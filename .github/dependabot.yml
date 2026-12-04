@@ -1,0 +1,53 @@
+# Actions pinned by commit SHA and the application's libraries, one pull request a week, with
+# releases at least seven days old; the workflows of tenavu/.github, the family's own, have no
+# cooldown.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      exclude:
+        - "tenavu/.github/*"
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns:
+          - "*"
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    # Java stays at 17, what CE 4.9.0 runs on.
+    ignore:
+      - dependency-name: eclipse-temurin
+        versions: ["[18,)"]
+  - package-ecosystem: maven
+    directory: /payments-app
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    # The connector comes from connector.ref. The others were measured on CE 4.9.0 in
+    # tenavu-logger: newer versions do not run there.
+    ignore:
+      - dependency-name: "com.tenavu:*"
+      - dependency-name: "com.mulesoft.munit:munit-runner"
+        versions: ["[3.7,)"]
+      - dependency-name: "com.mulesoft.munit:munit-tools"
+        versions: ["[3.7,)"]
+      - dependency-name: "com.mulesoft.munit.tools:munit-maven-plugin"
+        versions: ["[3.7,)"]
+      - dependency-name: "org.mule.connectors:mule-file-connector"
+        versions: ["[1.5.6,)"]
+      - dependency-name: "org.mule.connectors:mule-http-connector"
+        versions: ["[1.12.0,1.12.3]"]

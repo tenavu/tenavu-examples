@@ -1,0 +1,10 @@
+# The application's data policy (contract section 2). The floor applies on top of any of this.
+tenavu_policy: 1
+# United Kingdom identifiers: sortCode, accountNumber, nino, nhsNumber, postcode and others.
+packs: [uk]
+fields:
+  - { name: holderName, class: personal }
+  # Hashed, so that the same customer can be followed across events without being named.
+  - { name: customerReference, class: personal, action: hash }
+# What stays readable in strict mode (tenavu.policy.mode=strict); everything else is redacted.
+allow: [orderId, transferId, amount, currency]

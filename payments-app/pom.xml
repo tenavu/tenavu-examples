@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The payments example. Mule CE only: public repositories, no credential, no enterprise artifact.
+  The connector is not published yet: scripts/install-connector.sh builds it first.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.tenavu.examples</groupId>
+  <artifactId>payments-app</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+  <packaging>mule-application</packaging>
+
+  <name>payments-app</name>
+  <description>Example payments application that exercises the tenavu connectors</description>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.release>17</maven.compiler.release>
+    <app.runtime>4.9.0</app.runtime>
+    <tenavu-logger.version>1.0.0-SNAPSHOT</tenavu-logger.version>
+    <!-- Versions measured on CE 4.9.0 in tenavu-logger; .github/dependabot.yml ignores the newer ones
+         that were seen not to run there. -->
+    <mule-maven-plugin.version>4.9.1</mule-maven-plugin.version>
+    <munit.version>3.6.3</munit.version>
+    <mule-http-connector.version>1.11.3</mule-http-connector.version>
+    <mule-file-connector.version>1.5.5</mule-file-connector.version>
+    <tenavu.logger.lines>${project.build.directory}/tenavu-logger-lines.log</tenavu.logger.lines>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.tenavu</groupId>
+      <artifactId>tenavu-logger-connector</artifactId>
+      <version>${tenavu-logger.version}</version>
+      <classifier>mule-plugin</classifier>
+    </dependency>
+    <dependency>
+      <groupId>org.mule.connectors</groupId>
+      <artifactId>mule-http-connector</artifactId>
+      <version>${mule-http-connector.version}</version>
+      <classifier>mule-plugin</classifier>
+    </dependency>
+    <!-- Only the tests read files: they check the written log lines. -->
+    <dependency>
+      <groupId>org.mule.connectors</groupId>
+      <artifactId>mule-file-connector</artifactId>
+      <version>${mule-file-connector.version}</version>
+      <classifier>mule-plugin</classifier>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.mulesoft.munit</groupId>
+      <artifactId>munit-runner</artifactId>
+      <version>${munit.version}</version>
+      <classifier>mule-plugin</classifier>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.mulesoft.munit</groupId>
+      <artifactId>munit-tools</artifactId>
+      <version>${munit.version}</version>
+      <classifier>mule-plugin</classifier>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.mule.tools.maven</groupId>
+        <artifactId>mule-maven-plugin</artifactId>
+        <version>${mule-maven-plugin.version}</version>
+        <extensions>true</extensions>
+      </plugin>
+      <!-- The tests append to this file: without this, a build without "clean" reads old lines. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-clean-plugin</artifactId>
+        <version>3.5.0</version>
+        <executions>
+          <execution>
+            <id>delete-previous-lines</id>
+            <phase>process-test-resources</phase>
+            <goals>
+              <goal>clean</goal>
+            </goals>
+            <configuration>
+              <excludeDefaultDirectories>true</excludeDefaultDirectories>
+              <filesets>
+                <fileset>
+                  <directory>${project.build.directory}</directory>
+                  <includes>
+                    <include>tenavu-logger-lines.log</include>
+                  </includes>
+                </fileset>
+              </filesets>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>com.mulesoft.munit.tools</groupId>
+        <artifactId>munit-maven-plugin</artifactId>
+        <version>${munit.version}</version>
+        <executions>
+          <execution>
+            <id>test</id>
+            <phase>test</phase>
+            <goals>
+              <goal>test</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <runtimeVersion>${app.runtime}</runtimeVersion>
+          <runtimeProduct>MULE</runtimeProduct>
+          <dynamicPorts>
+            <dynamicPort>http.port</dynamicPort>
+            <dynamicPort>processor.port</dynamicPort>
+          </dynamicPorts>
+          <systemPropertyVariables>
+            <tenavu.logger.lines>${tenavu.logger.lines}</tenavu.logger.lines>
+            <tenavu.policy.hash_key>test-only-key</tenavu.policy.hash_key>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <!--
+      CloudHub 2.0, through scripts/deploy-cloudhub.sh. The credential is the server
+      "anypoint-exchange-v3" of the Maven settings you pass; none is in this repository.
+    -->
+    <profile>
+      <id>cloudhub</id>
+      <properties>
+        <cloudhub.environment>Sandbox</cloudhub.environment>
+        <cloudhub.target>Cloudhub-US-East-2</cloudhub.target>
+        <cloudhub.runtime>4.9.17</cloudhub.runtime>
+        <cloudhub.application>tenavu-payments-example</cloudhub.application>
+      </properties>
+      <!-- The publication reads its own status back through this repository. -->
+      <repositories>
+        <repository>
+          <id>anypoint-exchange-v3</id>
+          <url>https://maven.anypoint.mulesoft.com/api/v3/maven</url>
+        </repository>
+      </repositories>
+      <distributionManagement>
+        <repository>
+          <id>anypoint-exchange-v3</id>
+          <url>https://maven.anypoint.mulesoft.com/api/v3/organizations/${anypoint.org}/maven</url>
+        </repository>
+      </distributionManagement>
+      <build>
+        <plugins>
+          <!-- Unset, the text "${env.TENAVU_HASH_KEY}" would be deployed as the key. -->
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-enforcer-plugin</artifactId>
+            <version>3.7.0</version>
+            <executions>
+              <execution>
+                <id>require-hash-key</id>
+                <goals>
+                  <goal>enforce</goal>
+                </goals>
+                <configuration>
+                  <rules>
+                    <requireEnvironmentVariable>
+                      <variableName>TENAVU_HASH_KEY</variableName>
+                    </requireEnvironmentVariable>
+                  </rules>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.mule.tools.maven</groupId>
+            <artifactId>mule-maven-plugin</artifactId>
+            <configuration>
+              <cloudhub2Deployment>
+                <uri>https://anypoint.mulesoft.com</uri>
+                <provider>MC</provider>
+                <server>anypoint-exchange-v3</server>
+                <businessGroupId>${anypoint.org}</businessGroupId>
+                <environment>${cloudhub.environment}</environment>
+                <target>${cloudhub.target}</target>
+                <muleVersion>${cloudhub.runtime}</muleVersion>
+                <releaseChannel>LTS</releaseChannel>
+                <javaVersion>17</javaVersion>
+                <applicationName>${cloudhub.application}</applicationName>
+                <replicas>1</replicas>
+                <vCores>0.1</vCores>
+                <properties>
+                  <tenavu.environment.name>cloudhub</tenavu.environment.name>
+                </properties>
+                <secureProperties>
+                  <tenavu.policy.hash_key>${env.TENAVU_HASH_KEY}</tenavu.policy.hash_key>
+                </secureProperties>
+                <deploymentSettings>
+                  <generateDefaultPublicUrl>true</generateDefaultPublicUrl>
+                </deploymentSettings>
+              </cloudhub2Deployment>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+
+  <repositories>
+    <repository>
+      <id>mulesoft-releases</id>
+      <url>https://repository.mulesoft.org/releases/</url>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </repository>
+  </repositories>
+  <pluginRepositories>
+    <pluginRepository>
+      <id>mulesoft-releases</id>
+      <url>https://repository.mulesoft.org/releases/</url>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </pluginRepository>
+  </pluginRepositories>
+</project>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+
+  <configuration-properties file="app.properties" doc:name="Application properties"/>
+
+  <http:listener-config name="api-listener" doc:name="API listener">
+    <http:listener-connection host="0.0.0.0" port="${http.port}"/>
+  </http:listener-config>
+
+  <!-- The simulated processor listens apart, on the loopback address: only this application calls it. -->
+  <http:listener-config name="processor-listener" doc:name="Simulated processor listener">
+    <http:listener-connection host="127.0.0.1" port="${processor.port}"/>
+  </http:listener-config>
+
+  <http:request-config name="card-processor" responseTimeout="${processor.timeout.millis}" doc:name="Card processor">
+    <http:request-connection host="${processor.host}" port="${processor.port}"/>
+  </http:request-config>
+</mule>
