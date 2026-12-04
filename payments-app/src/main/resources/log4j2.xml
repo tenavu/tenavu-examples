@@ -4,9 +4,9 @@
   after "tenavu.logger: ". Their level is INFO; set the property tenavu.log.level=DEBUG to see
   DEBUG events.
 
-  Keep the events going to the root logger, as here. On CloudHub 2.0 (Mule 4.9.17), giving
-  tenavu.logger its own console appender with additivity="false" lost every event, without any
-  error. No other appender type or combination was tried.
+  Keep the events going to the root logger, as here. On CloudHub 2.0 (Mule 4.9.17), giving the
+  AsyncLogger tenavu.logger its own console appender with additivity="false" lost every event,
+  without any error; without both, as here, they all arrived. Nothing else was tried.
 -->
 <Configuration>
   <Appenders>
