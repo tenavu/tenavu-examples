@@ -259,7 +259,7 @@ ANYPOINT_ORG_ID=<business group id> MAVEN_SETTINGS=<your settings file> CLOUDHUB
 ```
 
 The script publishes the application to your Exchange (as `payments-app`, `1.0.0-SNAPSHOT`) and
-deploys it as `tenavu-payments-example` with one replica of 0.1 vCore. Only the API is
+deploys it as `tenavu-payments-example` with one replica of 0.1 vCore. Add `CLOUDHUB_LOG_FORMAT=text` for the `text` rendering (the default is `json`). Only the API is
 public: the simulated card processor listens on the loopback address. Running the script again publishes the
 same `-SNAPSHOT` again and redeploys. Without `TENAVU_HASH_KEY` each deployment gets a random key, so
 the `hmac:` values change between deployments. In Bruno, put the public URL

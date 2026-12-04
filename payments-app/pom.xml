@@ -142,6 +142,7 @@
         <cloudhub.target>Cloudhub-US-East-2</cloudhub.target>
         <cloudhub.runtime>4.9.17</cloudhub.runtime>
         <cloudhub.application>tenavu-payments-example</cloudhub.application>
+        <cloudhub.log.format>json</cloudhub.log.format>
       </properties>
       <!-- The publication reads its own status back through this repository. -->
       <repositories>
@@ -198,6 +199,7 @@
                 <vCores>0.1</vCores>
                 <properties>
                   <tenavu.environment.name>cloudhub</tenavu.environment.name>
+                  <tenavu.log.format>${cloudhub.log.format}</tenavu.log.format>
                 </properties>
                 <secureProperties>
                   <tenavu.policy.hash_key>${env.TENAVU_HASH_KEY}</tenavu.policy.hash_key>
