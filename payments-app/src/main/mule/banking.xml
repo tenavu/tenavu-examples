@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd">
+
+  <!-- A bank transfer: the uk pack (sortCode, accountNumber, nino) and the IBAN detector. -->
+  <flow name="transfers-flow">
+    <http:listener config-ref="api-listener" path="/api/transfers" allowedMethods="POST" doc:name="POST /api/transfers">
+      <http:response statusCode="202"/>
+    </http:listener>
+    <tenavu-logger:log message="#['Transfer requested: ' ++ (payload.reference default '')]" eventName="banking.transfer_requested"
+      tracePoint="START" content="#[payload]" attributes="#[{'app.transfer.id': payload.transferId default ''}]" doc:name="Log the transfer"/>
+    <set-payload value="#[output application/json --- {transferId: payload.transferId, status: 'ACCEPTED'}]" doc:name="Answer"/>
+  </flow>
+
+  <!--
+    A reconciliation file. The media type decides what the connector reads: CSV and XML are written
+    as [REDACTED], text/plain is read as one string, JSON is masked field by field.
+  -->
+  <flow name="reconciliations-flow">
+    <http:listener config-ref="api-listener" path="/api/reconciliations" allowedMethods="POST" doc:name="POST /api/reconciliations">
+      <http:response statusCode="202"/>
+    </http:listener>
+    <tenavu-logger:log message="Reconciliation file received" eventName="banking.reconciliation_received" tracePoint="START"
+      content="#[payload]" attributes="#[{'http.request.header.content_type': attributes.headers.'content-type'}]" doc:name="Log the file"/>
+    <set-payload value="#[output application/json --- {status: 'ACCEPTED'}]" doc:name="Answer"/>
+  </flow>
+
+  <!--
+    A place to try anything: "note" becomes the event's body, the request its content and, at DEBUG
+    with tenavu.payload.enabled=true, its payload. Use it for large bodies and for the cases the
+    connector's README says can pass.
+  -->
+  <flow name="notes-flow">
+    <http:listener config-ref="api-listener" path="/api/notes" allowedMethods="POST" doc:name="POST /api/notes">
+      <http:response statusCode="202"/>
+    </http:listener>
+    <tenavu-logger:log message="#[payload.note default 'Note received']" eventName="support.note_received" tracePoint="FLOW"
+      content="#[payload]" doc:name="Log the note"/>
+    <tenavu-logger:log level="DEBUG" message="Note diagnostics" eventName="support.note_diagnostics" tracePoint="FLOW"
+      payload="#[payload]" doc:name="Log the payload at DEBUG"/>
+    <set-payload value="#[output application/json --- {status: 'ACCEPTED'}]" doc:name="Answer"/>
+  </flow>
+</mule>

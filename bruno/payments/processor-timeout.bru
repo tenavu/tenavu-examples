@@ -1,0 +1,45 @@
+meta {
+  name: Processor timeout
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/payments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer synthetic-token-123456789
+}
+
+body:json {
+  {
+    "orderId": "ORDER-1004",
+    "amount": 25.5,
+    "currency": "GBP",
+    "simulate": "timeout",
+    "customerReference": "CUST-SYNTHETIC-77",
+    "card": {
+      "number": "4111111111111111",
+      "expiry": "12/30",
+      "cvv": "987",
+      "holderName": "Jane Example"
+    },
+    "customer": {
+      "email": "jane.example@example.com",
+      "phone": "+447700900123",
+      "postcode": "ZZ1 1ZZ"
+    }
+  }
+}
+
+assert {
+  res.status: eq 504
+}
+
+docs {
+  The processor answers after 5 s, the app waits 2 s: error.type HTTP:TIMEOUT, tenavu.duration_ms about 2000.
+  Test data only: 4111111111111111 is a published test card number.
+}

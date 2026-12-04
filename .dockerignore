@@ -1,0 +1,3 @@
+*
+!docker
+!payments-app/target/payments-app-1.0.0-SNAPSHOT-mule-application.jar

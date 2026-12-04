@@ -1,0 +1,41 @@
+meta {
+  name: Bank transfer
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/transfers
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer synthetic-token-123456789
+}
+
+body:json {
+  {
+    "transferId": "TRANSFER-2001",
+    "amount": 100,
+    "currency": "GBP",
+    "payer": {
+      "sortCode": "00-00-00",
+      "accountNumber": "00000000",
+      "nino": "AB123456C"
+    },
+    "payee": {
+      "iban": "GB82WEST12345698765432"
+    },
+    "reference": "refund to GB82WEST12345698765432"
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+docs {
+  The uk pack masks sortCode, accountNumber and nino; the IBAN detector masks the IBAN, also inside
+  the free text of reference (in content and in body). All values are made up.
+}

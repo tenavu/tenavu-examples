@@ -1,0 +1,45 @@
+meta {
+  name: Declined payment
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/payments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer synthetic-token-123456789
+}
+
+body:json {
+  {
+    "orderId": "ORDER-1002",
+    "amount": 25.5,
+    "currency": "GBP",
+    "simulate": "declined",
+    "customerReference": "CUST-SYNTHETIC-77",
+    "card": {
+      "number": "4111111111111111",
+      "expiry": "12/30",
+      "cvv": "987",
+      "holderName": "Jane Example"
+    },
+    "customer": {
+      "email": "jane.example@example.com",
+      "phone": "+447700900123",
+      "postcode": "ZZ1 1ZZ"
+    }
+  }
+}
+
+assert {
+  res.status: eq 402
+}
+
+docs {
+  AFTER_REQUEST at ERROR with error.type HTTP:FORBIDDEN, then WARN with outcome declined.
+  Test data only: 4111111111111111 is a published test card number.
+}

@@ -1,0 +1,32 @@
+meta {
+  name: What can pass
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/notes
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer synthetic-token-123456789
+}
+
+body:json {
+  {
+    "note": "client_secret=synthetic-visible card 41111111111111111230",
+    "newPassword": "synthetic-visible-password"
+  }
+}
+
+assert {
+  res.status: eq 202
+}
+
+docs {
+  The limits the connector's README states: a secret held as text inside a string, a card number glued
+  to other digits and a name that only contains a floor name (newPassword) CAN appear in the log.
+  See it here before relying on masking.
+}

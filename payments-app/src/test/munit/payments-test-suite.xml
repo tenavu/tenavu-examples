@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd
+        http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+        http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd">
+
+  <munit:config name="payments-test-suite.xml"/>
+
+  <http:request-config name="test-client" doc:name="Test client">
+    <http:request-connection host="localhost" port="${http.port}"/>
+  </http:request-config>
+
+  <!-- Posts vars.body to vars.path, whatever the status, and keeps the status. -->
+  <sub-flow name="post-to-app">
+    <http:request method="POST" config-ref="test-client" path="#[vars.path]" target="response" targetValue="#[attributes.statusCode]">
+      <http:body>#[vars.body]</http:body>
+      <http:headers>#[{'Authorization': 'Bearer synthetic-token-123456789', 'Content-Type': vars.contentType default 'application/json'}]</http:headers>
+      <http:response-validator>
+        <http:success-status-code-validator values="200..599"/>
+      </http:response-validator>
+    </http:request>
+  </sub-flow>
+
+  <!-- vars.lines: the events of this test's order or marker, as one string. -->
+  <sub-flow name="read-lines">
+    <file:read path="#[p('tenavu.logger.lines')]" target="lines" outputMimeType="text/plain"/>
+    <set-variable variableName="lines" value="#[output application/java --- (vars.lines as String splitBy '\n') filter ($ contains vars.marker)]"/>
+    <set-variable variableName="events" value="#[output application/java --- vars.lines map read($, 'application/json')]"/>
+    <set-variable variableName="text" value="#[output application/java --- vars.lines joinBy '\n']"/>
+  </sub-flow>
+
+  <sub-flow name="set-payment">
+    <set-variable variableName="path" value="/api/payments"/>
+    <set-variable variableName="marker" value="#[vars.order]"/>
+    <set-variable variableName="body" value="#[output application/json --- {
+        orderId: vars.order, amount: 25.50, currency: 'GBP', simulate: vars.simulate,
+        customerReference: 'CUST-SYNTHETIC-77',
+        card: {number: '4111111111111111', expiry: '12/30', cvv: '987', holderName: 'Jane Example'},
+        customer: {email: 'jane.example@example.com', phone: '+447700900123', postcode: 'ZZ1 1ZZ'}}]"/>
+  </sub-flow>
+
+  <!-- Nothing sensitive of the request is in any line of this order. The CVV is checked by its field: its digits appear in timestamps. -->
+  <sub-flow name="assert-nothing-sensitive">
+    <munit-tools:assert-that doc:name="No sensitive value in any event"
+      expression="#[['4111111111111111', 'Jane Example', 'jane.example@example.com', '+447700900123', 'ZZ1 1ZZ', 'synthetic-token', 'CUST-SYNTHETIC-77'] filter (vars.text contains $)]"
+      is="#[MunitTools::equalTo([])]"/>
+  </sub-flow>
+
+  <munit:test name="approved-payment-is-masked" description="START, request pair and END, all masked">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="payments-flow"/>
+      <munit:enable-flow-source value="card-processor-mock-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="order" value="ORDER-APPROVED"/>
+      <set-variable variableName="simulate" value="approved"/>
+      <flow-ref name="set-payment"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(201)]"/>
+      <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']"
+        is="#[MunitTools::equalTo(['START', 'BEFORE_REQUEST', 'AFTER_REQUEST', 'END'])]"/>
+      <flow-ref name="assert-nothing-sensitive"/>
+      <munit-tools:assert-that doc:name="Last four digits of the card" expression="#[vars.events[0].'tenavu.content'.card.number]"
+        is="#[MunitTools::equalTo('************1111')]"/>
+      <munit-tools:assert-that doc:name="The CVV was seen and removed" expression="#[vars.events[0].'tenavu.masked_fields' contains 'content.card.cvv']"
+        is="#[MunitTools::equalTo(true)]"/>
+      <munit-tools:assert-that doc:name="The CVV field is gone" expression="#[vars.events[0].'tenavu.content'.card.cvv]" is="#[MunitTools::nullValue()]"/>
+      <munit-tools:assert-that doc:name="Holder, e-mail, phone and postcode"
+        expression="#[do { var c = vars.events[0].'tenavu.content' --- [c.card.holderName, c.customer.email, c.customer.phone, c.customer.postcode] }]"
+        is="#[MunitTools::equalTo(['[REDACTED]', '[REDACTED]', '[REDACTED]', '[REDACTED]'])]"/>
+      <munit-tools:assert-that doc:name="The reference is hashed" expression="#[vars.events[0].'tenavu.content'.customerReference startsWith 'hmac:']"
+        is="#[MunitTools::equalTo(true)]"/>
+      <munit-tools:assert-that doc:name="The Authorization header was seen and removed"
+        expression="#[vars.events[0].'tenavu.masked_fields' contains 'http.request.header.authorization']" is="#[MunitTools::equalTo(true)]"/>
+      <munit-tools:assert-that doc:name="The Authorization header is gone" expression="#[vars.events[0].'http.request.header.authorization']"
+        is="#[MunitTools::nullValue()]"/>
+      <munit-tools:assert-that expression="#[vars.events[2].'tenavu.duration_ms' != null]" is="#[MunitTools::equalTo(true)]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="declined-payment" description="403 from the processor: 402, the error type on the request pair">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="payments-flow"/>
+      <munit:enable-flow-source value="card-processor-mock-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="order" value="ORDER-DECLINED"/>
+      <set-variable variableName="simulate" value="declined"/>
+      <flow-ref name="set-payment"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(402)]"/>
+      <munit-tools:assert-that expression="#[vars.events[2].'error.type']" is="#[MunitTools::equalTo('HTTP:FORBIDDEN')]"/>
+      <munit-tools:assert-that expression="#[vars.events[-1].'tenavu.outcome']" is="#[MunitTools::equalTo('declined')]"/>
+      <flow-ref name="assert-nothing-sensitive"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="processor-error" description="500 from the processor: 502">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="payments-flow"/>
+      <munit:enable-flow-source value="card-processor-mock-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="order" value="ORDER-ERROR"/>
+      <set-variable variableName="simulate" value="error"/>
+      <flow-ref name="set-payment"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(502)]"/>
+      <munit-tools:assert-that expression="#[vars.events[2].'error.type']" is="#[MunitTools::equalTo('HTTP:INTERNAL_SERVER_ERROR')]"/>
+      <flow-ref name="assert-nothing-sensitive"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="processor-timeout" description="No answer in time: 504">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="payments-flow"/>
+      <munit:enable-flow-source value="card-processor-mock-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="order" value="ORDER-TIMEOUT"/>
+      <set-variable variableName="simulate" value="timeout"/>
+      <flow-ref name="set-payment"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(504)]"/>
+      <munit-tools:assert-that expression="#[vars.events[2].'error.type']" is="#[MunitTools::equalTo('HTTP:TIMEOUT')]"/>
+      <munit-tools:assert-that doc:name="About the 2 s the app waits"
+        expression="#[vars.events[2].'tenavu.duration_ms' >= 1900 and vars.events[2].'tenavu.duration_ms' &lt; 5000]" is="#[MunitTools::equalTo(true)]"/>
+      <flow-ref name="assert-nothing-sensitive"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="transfer-uk-pack-and-iban" description="Sort code, account number, NINO and IBANs">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="transfers-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="path" value="/api/transfers"/>
+      <set-variable variableName="marker" value="TRANSFER-1"/>
+      <set-variable variableName="body" value="#[output application/json --- {
+          transferId: 'TRANSFER-1', amount: 100, currency: 'GBP',
+          payer: {sortCode: '00-00-00', accountNumber: '00000000', nino: 'AB123456C'},
+          payee: {iban: 'GB82WEST12345698765432'},
+          reference: 'refund to GB82WEST12345698765432'}]"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(202)]"/>
+      <munit-tools:assert-that expression="#[sizeOf(vars.events)]" is="#[MunitTools::equalTo(1)]"/>
+      <munit-tools:assert-that expression="#[['00-00-00', '00000000', 'AB123456C', 'GB82WEST12345698765432'] filter (vars.text contains $)]"
+        is="#[MunitTools::equalTo([])]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="csv-file-is-redacted" description="A CSV body is not read: [REDACTED]">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="reconciliations-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="path" value="/api/reconciliations"/>
+      <set-variable variableName="contentType" value="text/csv"/>
+      <set-variable variableName="marker" value="banking.reconciliation_received"/>
+      <set-variable variableName="body" value="#['account,amount\n00000000,100.00\n']"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(202)]"/>
+      <munit-tools:assert-that expression="#[vars.events[0].'tenavu.content']" is="#[MunitTools::equalTo('[REDACTED]')]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="secret-fields-are-removed" description="password, client_secret and api_key">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="notes-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="path" value="/api/notes"/>
+      <set-variable variableName="marker" value="NOTE-SECRETS"/>
+      <set-variable variableName="body" value="#[output application/json --- {note: 'NOTE-SECRETS', password: 'synthetic-password', client_secret: 'synthetic-secret', api_key: 'synthetic-api-key'}]"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(202)]"/>
+      <munit-tools:assert-that expression="#[['content.password', 'content.client_secret', 'content.api_key'] -- vars.events[0].'tenavu.masked_fields']" is="#[MunitTools::equalTo([])]"/>
+      <munit-tools:assert-that expression="#[['synthetic-password', 'synthetic-secret', 'synthetic-api-key'] filter (vars.text contains $)]" is="#[MunitTools::equalTo([])]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="large-body-is-truncated" description="Over 7168 bytes: the content is dropped">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="notes-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="path" value="/api/notes"/>
+      <set-variable variableName="marker" value="NOTE-LARGE"/>
+      <set-variable variableName="body" value="#[import repeat from dw::core::Strings output application/json --- {note: 'NOTE-LARGE', filler: repeat('x', 10000)}]"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(202)]"/>
+      <munit-tools:assert-that expression="#[vars.events[0].'tenavu.truncated']" is="#[MunitTools::equalTo(true)]"/>
+      <munit-tools:assert-that expression="#[vars.events[0].'tenavu.content']" is="#[MunitTools::nullValue()]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="documented-limits-do-pass" description="Three of the limits the connector documents: a change in them shows here">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="notes-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="path" value="/api/notes"/>
+      <set-variable variableName="marker" value="NOTE-LIMITS"/>
+      <set-variable variableName="body" value="#[output application/json --- {note: 'NOTE-LIMITS client_secret=synthetic-visible card 41111111111111111230', newPassword: 'synthetic-visible-password'}]"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(202)]"/>
+      <munit-tools:assert-that expression="#[['client_secret=synthetic-visible', '41111111111111111230', 'synthetic-visible-password'] filter (vars.text contains $)]" is="#[MunitTools::equalTo(['client_secret=synthetic-visible', '41111111111111111230', 'synthetic-visible-password'])]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="malformed-payment-is-rejected" description="A body that is not JSON: 400, and nothing of it in the log">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="payments-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="path" value="/api/payments"/>
+      <set-variable variableName="marker" value="Invalid payment request"/>
+      <set-variable variableName="body" value="#['{&quot;orderId&quot;: &quot;BROKEN&quot;, &quot;card&quot;: {&quot;number&quot;: &quot;5555555555554444&quot;, &quot;holderName&quot;: &quot;John Broken&quot;']"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(400)]"/>
+      <munit-tools:assert-that expression="#[vars.events[0].'error.type']" is="#[MunitTools::equalTo('MULE:EXPRESSION')]"/>
+      <file:read path="#[p('tenavu.logger.lines')]" target="allLines" outputMimeType="text/plain" doc:name="Every line, whatever its event"/>
+      <munit-tools:assert-that expression="#[output application/java --- ['5555555555554444', 'John Broken'] filter ((vars.allLines as String) contains $)]" is="#[MunitTools::equalTo([])]"/>
+    </munit:validation>
+  </munit:test>
+</mule>

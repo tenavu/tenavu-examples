@@ -1,0 +1,29 @@
+meta {
+  name: Reconciliation CSV
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/reconciliations
+  body: text
+  auth: none
+}
+
+headers {
+  Authorization: Bearer synthetic-token-123456789
+  Content-Type: text/csv
+}
+
+body:text {
+  account,amount
+  00000000,100.00
+}
+
+assert {
+  res.status: eq 202
+}
+
+docs {
+  A CSV body is not read: tenavu.content is [REDACTED].
+}
