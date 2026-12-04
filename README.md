@@ -56,6 +56,7 @@ Settings, as environment variables of `docker compose up`:
 | `TENAVU_ENVIRONMENT_NAME` | `local` | `deployment.environment.name` of every event |
 | `TENAVU_POLICY_MODE` | `default` | `strict` redacts everything the policy does not `allow` |
 | `TENAVU_PAYLOAD_ENABLED` | `false` | lets DEBUG events carry `tenavu.payload` |
+| `TENAVU_LOG_FORMAT` | `json` | `text` writes each event as a line for people, with the MDC: see [Two renderings](#two-renderings) |
 | `TENAVU_LOG_LEVEL` | `INFO` | `DEBUG` shows the DEBUG events |
 | `TENAVU_HASH_KEY` | a demonstration key | the key of `hash`; never use the demonstration one for real data |
 
@@ -74,14 +75,15 @@ Then read the events:
 docker compose logs --no-log-prefix payments | grep '] tenavu.logger: '
 ```
 
-Each event is one JSON object after `tenavu.logger: `.
+Each event is one JSON object after `tenavu.logger: ` (or, in the `text` rendering, one line: see
+[Two renderings](#two-renderings)).
 
 | Request | Status | What to look for in the events |
 |---|---|---|
-| `payments/approved` | 201 | `START`, `BEFORE_REQUEST`, `AFTER_REQUEST`, `END`; card `************1111`; no CVV and no `Authorization`; holder, e-mail, phone and postcode `[REDACTED]`; `customerReference` as `hmac:…` |
-| `payments/declined` | 402 | `error.type` `HTTP:FORBIDDEN`, outcome `declined` |
-| `payments/processor-error` | 502 | `error.type` `HTTP:INTERNAL_SERVER_ERROR`; a fixed message, not the error's description |
-| `payments/processor-timeout` | 504 | `error.type` `HTTP:TIMEOUT`, `tenavu.duration_ms` about 2000. The runtime also logs its own HTTP error and a `Broken pipe` warning |
+| `payments/approved` | 201 | `server.start`, `client.start`, `client.end`, `internal`, `server.end`, each with its `tenavu.process.stage`; method, route and `tenavu.client.id` (the `client_id` header) on the start; status 201, duration and outcome `success` on the end; `server.service.name` `card-processor` on the call; card `************1111`; no CVV and no `Authorization`; holder, e-mail, phone and postcode `[REDACTED]`; `customerReference` as `hmac:…` |
+| `payments/declined` | 402 | `client.end` and `error` with `error.type` `HTTP:FORBIDDEN`; `server.end` with status 402 and outcome `declined` |
+| `payments/processor-error` | 502 | `error.type` `HTTP:INTERNAL_SERVER_ERROR`; `server.end` with status 502 and outcome `failure`, computed by the connector from the status |
+| `payments/processor-timeout` | 504 | `error.type` `HTTP:TIMEOUT`, `tenavu.duration_ms` about 2000 on `client.end`; `server.end` 504, `failure`. The runtime also logs its own HTTP error and a `Broken pipe` warning |
 | `transfers/bank-transfer` | 202 | sort code, account number, NINO and IBAN `[REDACTED]`, also inside the free text |
 | `transfers/reconciliation-csv` | 202 | `tenavu.content` is `[REDACTED]`: CSV is not read |
 | `other/large-body` | 202 | `tenavu.truncated` `true`, no content: an event is at most 7168 bytes |
@@ -93,12 +95,74 @@ field names; the connector's
 [README](https://github.com/tenavu/tenavu-logger#what-the-floor-does-not-cover) lists what it does
 not cover.
 
-A payment body that is not valid JSON is answered 400, and the event holds only a fixed message and
-the error type. An error's description can quote the request, so the example never logs it.
+A payment body that is not valid JSON is answered 400. Its error handler gives the `error` events
+`error="#[null]"`: the connector would write the error's description as `exception.message`, and that
+description quotes the request (in a run, the holder name came through, while the card number was
+masked). The events keep their trace point, `tenavu.process.stage` and message, and have no `error.type`.
 
 The data policy of the application is
 [`tenavu/policy.yaml`](payments-app/src/main/resources/tenavu/policy.yaml): it turns on the `uk`
 pack, names two extra fields and lists what stays readable in `strict` mode.
+
+## Trace points
+
+The flows write the connector's trace points and the message; the connector fills the rest from the
+Mule event.
+
+| Flow | Events |
+|---|---|
+| `payments-flow` (HTTP) | `server.start`, then `client.start` and `client.end` around the processor call (`log-request` with `peer="card-processor"`), `internal` once the card is authorised, `server.end`. An error handler writes `error` and `server.end` |
+| `transfers-flow`, `reconciliations-flow` | `server.start`, `server.end` |
+| `notes-flow` | `server.start` (INFO, with the content), a second `server.start` at DEBUG that carries the payload, `server.end` |
+
+- The flows set `vars.httpStatus` wherever they choose the HTTP status, and the connector reads it on
+  `server.end` (`http.response.status_code`); with the status it computes `tenavu.outcome`, except for
+  `declined` and `rejected`, which the application gives.
+- Nothing is passed by hand that the connector fills: method, route, client id, status, duration,
+  outcome, error type and message, the location of the call and `tenavu.connector`. The logger leaves
+  out, with a warning, an attribute it fills itself.
+- `tenavu.process.stage` is set on the events of the payments flow (`PAYMENT_RECEIVED`,
+  `CARD_AUTHORISATION`, `CARD_AUTHORISED`, `PAYMENT_COMPLETED`, `PAYMENT_DECLINED`, `PAYMENT_FAILED`,
+  `PAYMENT_REJECTED`). It is what `audit-logging-lib` users know as `processStage`
+  ([contract](https://github.com/tenavu/tenavu-contract/blob/main/docs/contract.md), section 4).
+- No flow here is started by a file, scheduler or queue; one that is writes `consumer.start` and
+  `consumer.end` instead of `server.start` and `server.end`.
+
+## Two renderings
+
+`tenavu.log.format` chooses how every event is written: `json` (the default) or `text`. Both are the
+same event, after masking.
+
+```bash
+docker compose up --build                          # json
+TENAVU_LOG_FORMAT=text docker compose up --build   # text
+```
+
+(`docker compose down` between the two.) Without Docker, `-M-Dtenavu.log.format=text`. A `json` line,
+`server.end` of `payments/approved`:
+
+```
+{"timestamp":"2026-12-04T20:56:52.812Z","severity_text":"INFO","severity_number":9,"body":"Payment approved","service.name":"payments-app","service.version":"1.0.0-SNAPSHOT","deployment.environment.name":"local","tenavu.contract.version":"1.0","tenavu.correlation_id":"3b650b50-f025-11f1-b4d8-be98d499427e","tenavu.flow.name":"payments-flow","otel.event.name":"payments.payment_finished","tenavu.trace_point":"server.end","tenavu.process.stage":"PAYMENT_COMPLETED","http.response.status_code":201,"tenavu.duration_ms":181,"tenavu.media_type":"application/json","app.order.id":"ORDER-1001","tenavu.outcome":"success"}
+```
+
+The same event as `text`, from another run (so the ids and the duration differ):
+
+```
+2026-12-04T20:57:32.704Z INFO server.end Payment approved correlation_id=53229eb0-f025-11f1-a374-82e66b46757e app.order.id=ORDER-1001 http.response.status_code=201 otel.event.name=payments.payment_finished tenavu.duration_ms=212 tenavu.flow.name=payments-flow tenavu.media_type=application/json tenavu.outcome=success tenavu.process.stage=PAYMENT_COMPLETED
+```
+
+The `text` line is for people: the timestamp, level, trace point and message, the correlation id in
+full, then every other field as `key=value`, sorted. A program reads the `json` line or the MDC, never
+the `text` line. While the line is written the connector also puts each field of the event into the
+log4j2 thread context, and [`log4j2.xml`](payments-app/src/main/resources/log4j2.xml) uses two of them
+when the format is `text`:
+
+```
+INFO  2026-12-04 20:57:32,707 [[MuleRuntime].uber.06: [payments-app].payments-flow.CPU_LITE @75c60d23] [server.end ] tenavu.logger: 2026-12-04T20:57:32.704Z INFO server.end Payment approved correlation_id=...
+```
+
+The brackets before `tenavu.logger:` are `%X{tenavu.trace_point} %X{http.route}` (the route is only on
+`server.start`). In `json` the pattern has no MDC and the connector does not touch the thread context.
 
 ## Run it on your own Mule CE
 
@@ -210,9 +274,9 @@ Exchange until you delete it there.
 
 | Where | How | Date |
 |---|---|---|
-| Mule CE 4.9.0, Java 17 | MUnit (10 tests), and the collection against the Docker image: 21 events | 2026-12-04 |
-| CE, `strict` mode with DEBUG payload | two requests against the Docker image | 2026-12-04 |
-| CloudHub 2.0, Mule 4.9.17 LTS, Java 17 | the collection; 21 events, all valid against the contract's event schema, `log-request` included | 2026-12-04 |
+| Mule CE 4.9.0, Java 17, connector `673314f` | MUnit (10 tests), and the collection against the Docker image, in `json` and in `text`: 30 events each | 2026-12-04 |
+| CE, `strict` mode with DEBUG payload | the collection against the Docker image, `TENAVU_POLICY_MODE=strict TENAVU_PAYLOAD_ENABLED=true TENAVU_LOG_LEVEL=DEBUG` | 2026-12-04 |
+| CloudHub 2.0, Mule 4.9.17 LTS, Java 17 | the collection with the earlier trace point names (`START`, `BEFORE_REQUEST`…): 21 events, all valid against the contract's event schema, `log-request` included. **Not run again with the trace points of this version** | 2026-12-04 |
 
 Not checked: a company policy from a jar here (the connector's own tests cover it on CE), the hash
 key from the Secure Configuration Properties module, other runtimes, more than one replica.

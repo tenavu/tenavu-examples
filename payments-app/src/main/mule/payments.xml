@@ -10,7 +10,14 @@
 
   <!--
     A card payment. The whole request is logged as content on purpose: it shows what the connector
-    masks (card number, CVV, e-mail, phone, holder name, postcode, Authorization header).
+    masks (card number, CVV, e-mail, phone, holder name, postcode). The Authorization header is never
+    written: at DEBUG the connector adds only the headers of tenavu.log.headers, and never a floor name.
+
+    The trace points do the rest: server.start and server.end bracket the flow (method, route, client
+    id, status, duration and outcome are filled by the connector), log-request writes client.start
+    and client.end around the processor call, internal marks a step and error is written by each
+    error handler. processStage names the step of the business process, as audit-logging-lib did.
+    The flow sets vars.httpStatus wherever it chooses the status, so that server.end reads it.
   -->
   <flow name="payments-flow">
     <http:listener config-ref="api-listener" path="/api/payments" allowedMethods="POST" doc:name="POST /api/payments">
@@ -18,54 +25,70 @@
       <http:error-response statusCode="#[vars.httpStatus default 500]"/>
     </http:listener>
     <set-variable variableName="orderId" value="#[payload.orderId default '']" doc:name="Keep the order id"/>
-    <tenavu-logger:log message="Payment received" eventName="payments.payment_received" tracePoint="START"
-      content="#[payload]" doc:name="Log the request"
-      attributes="#[{'http.request.method': attributes.method, 'http.request.header.authorization': attributes.headers.authorization, 'app.order.id': vars.orderId}]"/>
+    <tenavu-logger:log tracePoint="server.start" message="Payment received" eventName="payments.payment_received"
+      processStage="PAYMENT_RECEIVED" content="#[payload]" doc:name="Log the request"
+      attributes="#[{'app.order.id': vars.orderId}]"/>
     <set-variable variableName="scenario" value="#[payload.simulate default 'approved']" doc:name="What the processor should do"/>
-    <tenavu-logger:log-request eventName="payments.card_authorisation" message="Card authorisation"
-      attributes="#[{'http.request.method': 'POST', 'app.order.id': vars.orderId}]" target="authorisation" doc:name="Around the processor call">
+    <tenavu-logger:log-request eventName="payments.card_authorisation" message="Card authorisation" peer="card-processor"
+      processStage="CARD_AUTHORISATION" attributes="#[{'http.request.method': 'POST', 'app.order.id': vars.orderId}]"
+      target="authorisation" doc:name="Around the processor call">
       <http:request method="POST" config-ref="card-processor" path="/processor/authorise" doc:name="Call the card processor">
         <http:body>#[output application/json --- {amount: payload.amount, currency: payload.currency, card: payload.card}]</http:body>
         <http:query-params>#[{scenario: vars.scenario}]</http:query-params>
       </http:request>
     </tenavu-logger:log-request>
-    <tenavu-logger:log message="Payment approved" eventName="payments.payment_finished" tracePoint="END" outcome="approved"
-      content="#[vars.authorisation]" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the result"/>
+    <tenavu-logger:log tracePoint="internal" message="Card authorised" eventName="payments.card_authorised"
+      processStage="CARD_AUTHORISED" content="#[vars.authorisation]" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the authorisation"/>
+    <set-variable variableName="httpStatus" value="#[201]" doc:name="201"/>
     <set-payload value="#[output application/json --- {orderId: vars.orderId, status: 'APPROVED'}]" doc:name="Answer"/>
+    <tenavu-logger:log tracePoint="server.end" message="Payment approved" eventName="payments.payment_finished"
+      processStage="PAYMENT_COMPLETED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the answer"/>
     <error-handler>
       <on-error-continue type="HTTP:FORBIDDEN" logException="false" doc:name="Declined by the processor">
-        <tenavu-logger:log level="WARN" message="Payment declined" eventName="payments.payment_finished" tracePoint="EXCEPTION"
-          outcome="declined" attributes="#[{'app.order.id': vars.orderId, 'error.type': 'HTTP:FORBIDDEN'}]" doc:name="Log the refusal"/>
         <set-variable variableName="httpStatus" value="#[402]" doc:name="402"/>
         <set-payload value="#[output application/json --- {orderId: vars.orderId, status: 'DECLINED'}]" doc:name="Answer"/>
+        <tenavu-logger:log tracePoint="error" level="WARN" message="Payment declined" eventName="payments.payment_error"
+          processStage="PAYMENT_DECLINED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the refusal"/>
+        <tenavu-logger:log tracePoint="server.end" level="WARN" message="Payment declined" eventName="payments.payment_finished"
+          processStage="PAYMENT_DECLINED" outcome="declined" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the answer"/>
       </on-error-continue>
       <on-error-continue type="HTTP:TIMEOUT" logException="false" doc:name="The processor did not answer in time">
-        <tenavu-logger:log level="ERROR" message="Card processor timed out" eventName="payments.payment_finished" tracePoint="EXCEPTION"
-          outcome="failed" attributes="#[{'app.order.id': vars.orderId, 'error.type': 'HTTP:TIMEOUT'}]" doc:name="Log the timeout"/>
         <set-variable variableName="httpStatus" value="#[504]" doc:name="504"/>
         <set-payload value="#[output application/json --- {orderId: vars.orderId, status: 'FAILED'}]" doc:name="Answer"/>
+        <tenavu-logger:log tracePoint="error" level="ERROR" message="Card processor timed out" eventName="payments.payment_error"
+          processStage="PAYMENT_FAILED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the timeout"/>
+        <tenavu-logger:log tracePoint="server.end" level="ERROR" message="Payment failed" eventName="payments.payment_finished"
+          processStage="PAYMENT_FAILED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the answer"/>
       </on-error-continue>
-      <!-- The error's description is never logged here: it can quote the request that caused it. -->
       <on-error-continue type="HTTP:INTERNAL_SERVER_ERROR, HTTP:BAD_GATEWAY, HTTP:SERVICE_UNAVAILABLE, HTTP:CONNECTIVITY" logException="false" doc:name="The processor failed">
-        <tenavu-logger:log level="ERROR" message="Card processor failed" eventName="payments.payment_finished" tracePoint="EXCEPTION"
-          outcome="failed" doc:name="Log the failure"
-          attributes="#[{'app.order.id': vars.orderId default '', 'error.type': error.errorType.namespace ++ ':' ++ error.errorType.identifier}]"/>
         <set-variable variableName="httpStatus" value="#[502]" doc:name="502"/>
         <set-payload value="#[output application/json --- {orderId: vars.orderId default '', status: 'FAILED'}]" doc:name="Answer"/>
+        <tenavu-logger:log tracePoint="error" level="ERROR" message="Card processor failed" eventName="payments.payment_error"
+          processStage="PAYMENT_FAILED" attributes="#[{'app.order.id': vars.orderId default ''}]" doc:name="Log the failure"/>
+        <tenavu-logger:log tracePoint="server.end" level="ERROR" message="Payment failed" eventName="payments.payment_finished"
+          processStage="PAYMENT_FAILED" attributes="#[{'app.order.id': vars.orderId default ''}]" doc:name="Log the answer"/>
       </on-error-continue>
+      <!--
+        The error's description can quote the request that caused it (here, the broken body). The
+        connector masks and cuts the description it writes as exception.message, but masking is
+        best effort, so this handler turns the error fields off with: the event keeps
+        its trace point and its message, and has no error.type.
+      -->
       <on-error-continue type="MULE:EXPRESSION" logException="false" doc:name="The request could not be read">
-        <tenavu-logger:log level="WARN" message="Invalid payment request" eventName="payments.payment_finished" tracePoint="EXCEPTION"
-          outcome="rejected" doc:name="Log the failure"
-          attributes="#[{'app.order.id': vars.orderId default '', 'error.type': error.errorType.namespace ++ ':' ++ error.errorType.identifier}]"/>
         <set-variable variableName="httpStatus" value="#[400]" doc:name="400"/>
         <set-payload value="#[output application/json --- {orderId: vars.orderId default '', status: 'INVALID'}]" doc:name="Answer"/>
+        <tenavu-logger:log tracePoint="error" level="WARN" message="Invalid payment request" eventName="payments.payment_error"
+          processStage="PAYMENT_REJECTED" error="#[null]" attributes="#[{'app.order.id': vars.orderId default ''}]" doc:name="Log the failure"/>
+        <tenavu-logger:log tracePoint="server.end" level="WARN" message="Invalid payment request" eventName="payments.payment_finished"
+          processStage="PAYMENT_REJECTED" outcome="rejected" error="#[null]" attributes="#[{'app.order.id': vars.orderId default ''}]" doc:name="Log the answer"/>
       </on-error-continue>
       <on-error-continue type="ANY" logException="false" doc:name="Anything else">
-        <tenavu-logger:log level="ERROR" message="Payment failed" eventName="payments.payment_finished" tracePoint="EXCEPTION"
-          outcome="failed" doc:name="Log the failure"
-          attributes="#[{'app.order.id': vars.orderId default '', 'error.type': error.errorType.namespace ++ ':' ++ error.errorType.identifier}]"/>
         <set-variable variableName="httpStatus" value="#[500]" doc:name="500"/>
         <set-payload value="#[output application/json --- {orderId: vars.orderId default '', status: 'FAILED'}]" doc:name="Answer"/>
+        <tenavu-logger:log tracePoint="error" level="ERROR" message="Payment failed" eventName="payments.payment_error"
+          processStage="PAYMENT_FAILED" attributes="#[{'app.order.id': vars.orderId default ''}]" doc:name="Log the failure"/>
+        <tenavu-logger:log tracePoint="server.end" level="ERROR" message="Payment failed" eventName="payments.payment_finished"
+          processStage="PAYMENT_FAILED" attributes="#[{'app.order.id': vars.orderId default ''}]" doc:name="Log the answer"/>
       </on-error-continue>
     </error-handler>
   </flow>

@@ -40,6 +40,7 @@ assert {
 }
 
 docs {
-  error.type HTTP:INTERNAL_SERVER_ERROR. The event has a fixed message and the error type, never the error's description.
+  error.type HTTP:INTERNAL_SERVER_ERROR. server.end has 502 and outcome failure. The app's own message is fixed; the connector writes the
+  error's description, masked, as exception.message on the error event.
   Test data only: 4111111111111111 is a published test card number.
 }

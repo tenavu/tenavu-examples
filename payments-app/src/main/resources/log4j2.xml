@@ -4,6 +4,10 @@
   after "tenavu.logger: ". Their level is INFO; set the property tenavu.log.level=DEBUG to see
   DEBUG events.
 
+  The rendering is chosen by the property tenavu.log.format (json, the default, or text). In text the
+  connector also puts every field of the event into the thread context (MDC) while it writes the line,
+  so the pattern below can show some of them with %X{...} without parsing the line.
+
   Keep the events going to the root logger, as here. On CloudHub 2.0 (Mule 4.9.17), giving the
   AsyncLogger tenavu.logger its own console appender with additivity="false" lost every event,
   without any error; without both, as here, they all arrived. Nothing else was tried.
@@ -11,7 +15,14 @@
 <Configuration>
   <Appenders>
     <Console name="Console" target="SYSTEM_OUT">
-      <PatternLayout pattern="%-5p %d [%t] %c: %m%n"/>
+      <Select>
+        <SystemPropertyArbiter propertyName="tenavu.log.format" propertyValue="text">
+          <PatternLayout pattern="%-5p %d [%t] [%X{tenavu.trace_point} %X{http.route}] %c: %m%n"/>
+        </SystemPropertyArbiter>
+        <DefaultArbiter>
+          <PatternLayout pattern="%-5p %d [%t] %c: %m%n"/>
+        </DefaultArbiter>
+      </Select>
     </Console>
   </Appenders>
   <Loggers>

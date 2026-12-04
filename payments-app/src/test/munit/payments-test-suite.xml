@@ -22,7 +22,7 @@
   <sub-flow name="post-to-app">
     <http:request method="POST" config-ref="test-client" path="#[vars.path]" target="response" targetValue="#[attributes.statusCode]">
       <http:body>#[vars.body]</http:body>
-      <http:headers>#[{'Authorization': 'Bearer synthetic-token-123456789', 'Content-Type': vars.contentType default 'application/json'}]</http:headers>
+      <http:headers>#[{'Authorization': 'Bearer synthetic-token-123456789', 'client_id': 'synthetic-client-1', 'Content-Type': vars.contentType default 'application/json'}]</http:headers>
       <http:response-validator>
         <http:success-status-code-validator values="200..599"/>
       </http:response-validator>
@@ -54,7 +54,7 @@
       is="#[MunitTools::equalTo([])]"/>
   </sub-flow>
 
-  <munit:test name="approved-payment-is-masked" description="START, request pair and END, all masked">
+  <munit:test name="approved-payment-is-masked" description="server.start, the request pair, internal and server.end, all masked">
     <munit:enable-flow-sources>
       <munit:enable-flow-source value="payments-flow"/>
       <munit:enable-flow-source value="card-processor-mock-flow"/>
@@ -69,7 +69,18 @@
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(201)]"/>
       <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']"
-        is="#[MunitTools::equalTo(['START', 'BEFORE_REQUEST', 'AFTER_REQUEST', 'END'])]"/>
+        is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'internal', 'server.end'])]"/>
+      <munit-tools:assert-that doc:name="The connector filled the request"
+        expression="#[[vars.events[0].'http.request.method', vars.events[0].'http.route', vars.events[0].'tenavu.client.id']]"
+        is="#[MunitTools::equalTo(['POST', '/api/payments', 'synthetic-client-1'])]"/>
+      <munit-tools:assert-that doc:name="The connector filled the answer"
+        expression="#[[vars.events[4].'http.response.status_code', vars.events[4].'tenavu.outcome', vars.events[4].'tenavu.duration_ms' != null]]"
+        is="#[MunitTools::equalTo([201, 'success', true])]"/>
+      <munit-tools:assert-that doc:name="The peer and the connector of the call"
+        expression="#[[vars.events[1].'server.service.name', vars.events[1].'tenavu.connector', vars.events[2].'http.response.status_code']]"
+        is="#[MunitTools::equalTo(['card-processor', 'http', 200])]"/>
+      <munit-tools:assert-that doc:name="processStage of each event" expression="#[vars.events.'tenavu.process.stage']"
+        is="#[MunitTools::equalTo(['PAYMENT_RECEIVED', 'CARD_AUTHORISATION', 'CARD_AUTHORISATION', 'CARD_AUTHORISED', 'PAYMENT_COMPLETED'])]"/>
       <flow-ref name="assert-nothing-sensitive"/>
       <munit-tools:assert-that doc:name="Last four digits of the card" expression="#[vars.events[0].'tenavu.content'.card.number]"
         is="#[MunitTools::equalTo('************1111')]"/>
@@ -81,15 +92,15 @@
         is="#[MunitTools::equalTo(['[REDACTED]', '[REDACTED]', '[REDACTED]', '[REDACTED]'])]"/>
       <munit-tools:assert-that doc:name="The reference is hashed" expression="#[vars.events[0].'tenavu.content'.customerReference startsWith 'hmac:']"
         is="#[MunitTools::equalTo(true)]"/>
-      <munit-tools:assert-that doc:name="The Authorization header was seen and removed"
-        expression="#[vars.events[0].'tenavu.masked_fields' contains 'http.request.header.authorization']" is="#[MunitTools::equalTo(true)]"/>
-      <munit-tools:assert-that doc:name="The Authorization header is gone" expression="#[vars.events[0].'http.request.header.authorization']"
+      <munit-tools:assert-that doc:name="The Authorization header is not written" expression="#[vars.events[0].'http.request.header.authorization']"
         is="#[MunitTools::nullValue()]"/>
       <munit-tools:assert-that expression="#[vars.events[2].'tenavu.duration_ms' != null]" is="#[MunitTools::equalTo(true)]"/>
+      <munit-tools:assert-that doc:name="Only the end of the call has a call duration and the flow's is on server.end"
+        expression="#[[vars.events[0].'tenavu.duration_ms', vars.events[1].'tenavu.duration_ms']]" is="#[MunitTools::equalTo([null, null])]"/>
     </munit:validation>
   </munit:test>
 
-  <munit:test name="declined-payment" description="403 from the processor: 402, the error type on the request pair">
+  <munit:test name="declined-payment" description="403 from the processor: 402, the error type on client.end and error, outcome declined">
     <munit:enable-flow-sources>
       <munit:enable-flow-source value="payments-flow"/>
       <munit:enable-flow-source value="card-processor-mock-flow"/>
@@ -103,8 +114,11 @@
     </munit:execution>
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(402)]"/>
-      <munit-tools:assert-that expression="#[vars.events[2].'error.type']" is="#[MunitTools::equalTo('HTTP:FORBIDDEN')]"/>
-      <munit-tools:assert-that expression="#[vars.events[-1].'tenavu.outcome']" is="#[MunitTools::equalTo('declined')]"/>
+      <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']"
+        is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'error', 'server.end'])]"/>
+      <munit-tools:assert-that expression="#[[vars.events[2].'error.type', vars.events[3].'error.type']]" is="#[MunitTools::equalTo(['HTTP:FORBIDDEN', 'HTTP:FORBIDDEN'])]"/>
+      <munit-tools:assert-that doc:name="The answer the caller saw" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome', vars.events[-1].'tenavu.process.stage']]"
+        is="#[MunitTools::equalTo([402, 'declined', 'PAYMENT_DECLINED'])]"/>
       <flow-ref name="assert-nothing-sensitive"/>
     </munit:validation>
   </munit:test>
@@ -124,6 +138,8 @@
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(502)]"/>
       <munit-tools:assert-that expression="#[vars.events[2].'error.type']" is="#[MunitTools::equalTo('HTTP:INTERNAL_SERVER_ERROR')]"/>
+      <munit-tools:assert-that doc:name="Status and the outcome the connector computed" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome']]"
+        is="#[MunitTools::equalTo([502, 'failure'])]"/>
       <flow-ref name="assert-nothing-sensitive"/>
     </munit:validation>
   </munit:test>
@@ -143,6 +159,8 @@
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(504)]"/>
       <munit-tools:assert-that expression="#[vars.events[2].'error.type']" is="#[MunitTools::equalTo('HTTP:TIMEOUT')]"/>
+      <munit-tools:assert-that doc:name="Status and the outcome the connector computed" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome']]"
+        is="#[MunitTools::equalTo([504, 'failure'])]"/>
       <munit-tools:assert-that doc:name="About the 2 s the app waits"
         expression="#[vars.events[2].'tenavu.duration_ms' >= 1900 and vars.events[2].'tenavu.duration_ms' &lt; 5000]" is="#[MunitTools::equalTo(true)]"/>
       <flow-ref name="assert-nothing-sensitive"/>
@@ -166,7 +184,8 @@
     </munit:execution>
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(202)]"/>
-      <munit-tools:assert-that expression="#[sizeOf(vars.events)]" is="#[MunitTools::equalTo(1)]"/>
+      <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']" is="#[MunitTools::equalTo(['server.start', 'server.end'])]"/>
+      <munit-tools:assert-that doc:name="The flow set 202 for server.end" expression="#[vars.events[1].'http.response.status_code']" is="#[MunitTools::equalTo(202)]"/>
       <munit-tools:assert-that expression="#[['00-00-00', '00000000', 'AB123456C', 'GB82WEST12345698765432'] filter (vars.text contains $)]"
         is="#[MunitTools::equalTo([])]"/>
     </munit:validation>
@@ -256,7 +275,11 @@
     </munit:execution>
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(400)]"/>
-      <munit-tools:assert-that expression="#[vars.events[0].'error.type']" is="#[MunitTools::equalTo('MULE:EXPRESSION')]"/>
+      <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']" is="#[MunitTools::equalTo(['error', 'server.end'])]"/>
+      <munit-tools:assert-that doc:name="The error fields are off: the description quotes the body"
+        expression="#[[vars.events[0].'error.type', vars.events[0].'exception.message']]" is="#[MunitTools::equalTo([null, null])]"/>
+      <munit-tools:assert-that doc:name="Status and the application's outcome" expression="#[[vars.events[1].'http.response.status_code', vars.events[1].'tenavu.outcome']]"
+        is="#[MunitTools::equalTo([400, 'rejected'])]"/>
       <file:read path="#[p('tenavu.logger.lines')]" target="allLines" outputMimeType="text/plain" doc:name="Every line, whatever its event"/>
       <munit-tools:assert-that expression="#[output application/java --- ['5555555555554444', 'John Broken'] filter ((vars.allLines as String) contains $)]" is="#[MunitTools::equalTo([])]"/>
     </munit:validation>
