@@ -167,7 +167,7 @@ Enterprise runtime there is nothing else to change:
   in your local Maven repository after the install above.
 - Give `tenavu.policy.hash_key` as a secure or protected property, never in a file.
 - Do not give `tenavu.logger` its own console appender with `additivity="false"` if the
-  application goes to CloudHub 2.0: the events are lost without any error. See the
+  application goes to CloudHub 2.0: on Mule 4.9.17 the events were lost without any error. See the
   [`log4j2.xml`](payments-app/src/main/resources/log4j2.xml) of the example.
 
 ## Run it on CloudHub 2.0 (Enterprise runtime)
