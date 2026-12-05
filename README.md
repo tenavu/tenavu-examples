@@ -119,10 +119,12 @@ Mule event.
 - Nothing is passed by hand that the connector fills: method, route, client id, status, duration,
   outcome, error type and message, the location of the call and `tenavu.connector`. The logger leaves
   out, with a warning, an attribute it fills itself.
-- `tenavu.process.stage` is set on the events of the payments flow (`PAYMENT_RECEIVED`,
-  `CARD_AUTHORISATION`, `CARD_AUTHORISED`, `PAYMENT_COMPLETED`, `PAYMENT_DECLINED`, `PAYMENT_FAILED`,
-  `PAYMENT_REJECTED`). It is what `audit-logging-lib` users know as `processStage`
-  ([contract](https://github.com/tenavu/tenavu-contract/blob/main/docs/contract.md), section 4).
+- `tenavu.process.stage` is set on the events of the payments flow. The flow passes `processStage`
+  as `audit-logging-lib` users know it (`PAYMENT_RECEIVED`, `CARD_AUTHORISATION`, `CARD_AUTHORISED`,
+  `PAYMENT_COMPLETED`, `PAYMENT_DECLINED`, `PAYMENT_FAILED`, `PAYMENT_REJECTED`), and the connector
+  writes it in lowercase snake_case (`payment_received`, `card_authorisation`, ...)
+  ([contract](https://github.com/tenavu/tenavu-contract/blob/main/docs/contract.md), section 1
+  "Process stage" and section 4).
 - No flow here is started by a file, scheduler or queue; one that is writes `consumer.start` and
   `consumer.end` instead of `server.start` and `server.end`.
 
@@ -132,7 +134,7 @@ Every event is one line of JSON, so that a program reads it as it is and a perso
 any editor that indents JSON (or pipe the log through `jq`). The `server.end` of `payments/approved`:
 
 ```
-{"timestamp":"2026-12-04T20:56:52.812Z","severity_text":"INFO","severity_number":9,"body":"Payment approved","service.name":"payments-app","service.version":"1.0.0-SNAPSHOT","deployment.environment.name":"local","tenavu.contract.version":"1.0","tenavu.correlation_id":"3b650b50-f025-11f1-b4d8-be98d499427e","tenavu.flow.name":"payments-flow","otel.event.name":"payments.payment_finished","tenavu.trace_point":"server.end","tenavu.process.stage":"PAYMENT_COMPLETED","http.response.status_code":201,"tenavu.duration_ms":181,"tenavu.media_type":"application/json","app.order.id":"ORDER-1001","tenavu.outcome":"success"}
+{"timestamp":"2026-12-04T20:56:52.812Z","severity_text":"INFO","severity_number":9,"body":"Payment approved","service.name":"payments-app","service.version":"1.0.0-SNAPSHOT","deployment.environment.name":"local","tenavu.contract.version":"1.0","tenavu.correlation_id":"3b650b50-f025-11f1-b4d8-be98d499427e","tenavu.flow.name":"payments-flow","otel.event.name":"payments.payment_finished","tenavu.trace_point":"server.end","tenavu.process.stage":"payment_completed","http.response.status_code":201,"tenavu.duration_ms":181,"tenavu.media_type":"application/json","app.order.id":"ORDER-1001","tenavu.outcome":"success"}
 ```
 
 The application gave the message, the event name, the trace point, the process stage and
@@ -249,6 +251,7 @@ Exchange until you delete it there.
 
 | Where | How | Date |
 |---|---|---|
+| Mule CE 4.9.0, Java 17, connector `9ea65e9` (one JSON line, the stage normalised) | MUnit (10 tests), and the collection against the Docker image: 30 events, all valid against the contract's event schema, each line only JSON | 2026-12-05 |
 | Mule CE 4.9.0, Java 17, connector `673314f` | MUnit (10 tests), and the collection against the Docker image: 30 events | 2026-12-04 |
 | CE, `strict` mode with DEBUG payload | the collection against the Docker image, `TENAVU_POLICY_MODE=strict TENAVU_PAYLOAD_ENABLED=true TENAVU_LOG_LEVEL=DEBUG` | 2026-12-04 |
 | CloudHub 2.0, Mule 4.9.17 LTS, Java 17, connector `673314f` | the collection: 30 events, all valid against the contract's event schema, masking as in Docker | 2026-12-04 |

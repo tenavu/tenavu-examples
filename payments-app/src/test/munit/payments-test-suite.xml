@@ -79,8 +79,8 @@
       <munit-tools:assert-that doc:name="The peer and the connector of the call"
         expression="#[[vars.events[1].'server.service.name', vars.events[1].'tenavu.connector', vars.events[2].'http.response.status_code']]"
         is="#[MunitTools::equalTo(['card-processor', 'http', 200])]"/>
-      <munit-tools:assert-that doc:name="processStage of each event" expression="#[vars.events.'tenavu.process.stage']"
-        is="#[MunitTools::equalTo(['PAYMENT_RECEIVED', 'CARD_AUTHORISATION', 'CARD_AUTHORISATION', 'CARD_AUTHORISED', 'PAYMENT_COMPLETED'])]"/>
+      <munit-tools:assert-that doc:name="processStage of each event, normalised by the connector" expression="#[vars.events.'tenavu.process.stage']"
+        is="#[MunitTools::equalTo(['payment_received', 'card_authorisation', 'card_authorisation', 'card_authorised', 'payment_completed'])]"/>
       <flow-ref name="assert-nothing-sensitive"/>
       <munit-tools:assert-that doc:name="Last four digits of the card" expression="#[vars.events[0].'tenavu.content'.card.number]"
         is="#[MunitTools::equalTo('************1111')]"/>
@@ -118,7 +118,7 @@
         is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'error', 'server.end'])]"/>
       <munit-tools:assert-that expression="#[[vars.events[2].'error.type', vars.events[3].'error.type']]" is="#[MunitTools::equalTo(['HTTP:FORBIDDEN', 'HTTP:FORBIDDEN'])]"/>
       <munit-tools:assert-that doc:name="The answer the caller saw" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome', vars.events[-1].'tenavu.process.stage']]"
-        is="#[MunitTools::equalTo([402, 'declined', 'PAYMENT_DECLINED'])]"/>
+        is="#[MunitTools::equalTo([402, 'declined', 'payment_declined'])]"/>
       <flow-ref name="assert-nothing-sensitive"/>
     </munit:validation>
   </munit:test>
