@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The simulated bank's transfer service (bank-mock.xml). Its address comes from the wsc:config. -->
+<wsdl:definitions name="TransferService" targetNamespace="http://examples.tenavu.com/bank"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:tns="http://examples.tenavu.com/bank">
+  <wsdl:types>
+    <xsd:schema targetNamespace="http://examples.tenavu.com/bank" elementFormDefault="qualified">
+      <xsd:element name="SubmitTransfer">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="transferId" type="xsd:string"/>
+            <xsd:element name="amount" type="xsd:decimal"/>
+            <xsd:element name="currency" type="xsd:string"/>
+            <xsd:element name="payeeIban" type="xsd:string"/>
+            <xsd:element name="simulate" type="xsd:string" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="SubmitTransferResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="bankReference" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+  <wsdl:message name="SubmitTransferIn"><wsdl:part name="parameters" element="tns:SubmitTransfer"/></wsdl:message>
+  <wsdl:message name="SubmitTransferOut"><wsdl:part name="parameters" element="tns:SubmitTransferResponse"/></wsdl:message>
+  <wsdl:portType name="TransferPortType">
+    <wsdl:operation name="SubmitTransfer"><wsdl:input message="tns:SubmitTransferIn"/><wsdl:output message="tns:SubmitTransferOut"/></wsdl:operation>
+  </wsdl:portType>
+  <wsdl:binding name="TransferBinding" type="tns:TransferPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="SubmitTransfer">
+      <soap:operation soapAction="SubmitTransfer"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:service name="TransferService">
+    <wsdl:port name="TransferPort" binding="tns:TransferBinding"><soap:address location="http://127.0.0.1:1/bank/transfers"/></wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

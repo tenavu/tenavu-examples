@@ -2,10 +2,14 @@
 <mule xmlns="http://www.mulesoft.org/schema/mule/core"
       xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
       xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:jms="http://www.mulesoft.org/schema/mule/jms"
       xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
         http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+        http://www.mulesoft.org/schema/mule/jms http://www.mulesoft.org/schema/mule/jms/current/mule-jms.xsd
         http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd">
 
   <!--
@@ -18,6 +22,12 @@
     and client.end around the processor call, internal marks a step and error is written by each
     error handler. processStage names the step of the business process, as audit-logging-lib did.
     The flow sets vars.httpStatus wherever it chooses the status, so that server.end reads it.
+    The payment is kept as PENDING before the card is charged, so an order id seen before (approved,
+    declined or failed) is refused (409) before the card is called, then marked APPROVED and put on
+    the settlement queue. A request without an order id is refused (400) before anything is kept. Each call
+    is inside log-request, which fills the fields of its connector by itself: db.operation.name and
+    tenavu.db.affected_rows, the SQLSTATE and vendor code of a refused insert, the card processor's
+    status also when it refuses, messaging.system.name on producer.send. Never the statement.
   -->
   <flow name="payments-flow">
     <http:listener config-ref="api-listener" path="/api/payments" allowedMethods="POST" doc:name="POST /api/payments">
@@ -28,7 +38,20 @@
     <tenavu-logger:log tracePoint="server.start" message="Payment received" eventName="payments.payment_received"
       processStage="PAYMENT_RECEIVED" content="#[payload]" doc:name="Log the request"
       attributes="#[{'app.order.id': vars.orderId}]"/>
+    <choice doc:name="An order id is required">
+      <when expression="#[isEmpty(vars.orderId)]">
+        <raise-error type="APP:INVALID_REQUEST" description="A payment needs an order id"/>
+      </when>
+    </choice>
     <set-variable variableName="scenario" value="#[payload.simulate default 'approved']" doc:name="What the processor should do"/>
+    <set-variable variableName="payment" value="#[{orderId: vars.orderId, amount: payload.amount, currency: payload.currency}]" doc:name="What is kept"/>
+    <tenavu-logger:log-request eventName="payments.payment_stored" message="Payment kept as pending" peer="payments-db"
+      processStage="PAYMENT_PENDING" attributes="#[{'app.order.id': vars.orderId}]" target="stored" doc:name="Around the insert">
+      <db:insert config-ref="payments-db" doc:name="Keep the payment as pending">
+        <db:sql><![CDATA[INSERT INTO payments (order_id, amount, currency, status) VALUES (:orderId, :amount, :currency, 'PENDING')]]></db:sql>
+        <db:input-parameters>#[vars.payment]</db:input-parameters>
+      </db:insert>
+    </tenavu-logger:log-request>
     <tenavu-logger:log-request eventName="payments.card_authorisation" message="Card authorisation" peer="card-processor"
       processStage="CARD_AUTHORISATION" attributes="#[{'http.request.method': 'POST', 'app.order.id': vars.orderId}]"
       target="authorisation" doc:name="Around the processor call">
@@ -39,11 +62,42 @@
     </tenavu-logger:log-request>
     <tenavu-logger:log tracePoint="internal" message="Card authorised" eventName="payments.card_authorised"
       processStage="CARD_AUTHORISED" content="#[vars.authorisation]" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the authorisation"/>
+    <tenavu-logger:log-request eventName="payments.payment_approved" message="Payment marked approved" peer="payments-db"
+      processStage="PAYMENT_APPROVED" attributes="#[{'app.order.id': vars.orderId}]" target="approved" doc:name="Around the update">
+      <db:update config-ref="payments-db" doc:name="Mark it approved">
+        <db:sql><![CDATA[UPDATE payments SET status = 'APPROVED' WHERE order_id = :orderId]]></db:sql>
+        <db:input-parameters>#[{orderId: vars.orderId}]</db:input-parameters>
+      </db:update>
+    </tenavu-logger:log-request>
+    <tenavu-logger:log-request eventName="payments.settlement_queued" message="Payment queued for settlement" peer="settlement"
+      processStage="SETTLEMENT_QUEUED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Around the publish">
+      <jms:publish config-ref="settlement-queue" destination="${settlement.queue}" doc:name="Queue it for settlement">
+        <jms:message>
+          <jms:body>#[output application/json --- vars.payment]</jms:body>
+        </jms:message>
+      </jms:publish>
+    </tenavu-logger:log-request>
     <set-variable variableName="httpStatus" value="#[201]" doc:name="201"/>
     <set-payload value="#[output application/json --- {orderId: vars.orderId, status: 'APPROVED'}]" doc:name="Answer"/>
     <tenavu-logger:log tracePoint="server.end" message="Payment approved" eventName="payments.payment_finished"
       processStage="PAYMENT_COMPLETED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the answer"/>
     <error-handler>
+      <!--
+        The order id is already kept (SQLSTATE 23505, a unique key): the card is not called. Any
+        other database error goes to the last handler (500). client.end holds the SQLSTATE and the
+        vendor code; the error event has no exception.message, which would repeat the row.
+      -->
+      <on-error-continue type="DB:QUERY_EXECUTION" logException="false" doc:name="An order id seen before"
+        when="#[do {
+          fun sqlState(t) = if (t == null) null else if (t.SQLState? and t.SQLState != null) t.SQLState else sqlState(t.cause)
+          --- sqlState(error.cause) == '23505' }]">
+        <set-variable variableName="httpStatus" value="#[409]" doc:name="409"/>
+        <set-payload value="#[output application/json --- {orderId: vars.orderId, status: 'DUPLICATE'}]" doc:name="Answer"/>
+        <tenavu-logger:log tracePoint="error" level="WARN" message="Payment refused: order seen before" eventName="payments.payment_error"
+          processStage="PAYMENT_REJECTED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the refusal"/>
+        <tenavu-logger:log tracePoint="server.end" level="WARN" message="Payment refused" eventName="payments.payment_finished"
+          processStage="PAYMENT_REJECTED" outcome="rejected" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the answer"/>
+      </on-error-continue>
       <on-error-continue type="HTTP:FORBIDDEN" logException="false" doc:name="Declined by the processor">
         <set-variable variableName="httpStatus" value="#[402]" doc:name="402"/>
         <set-payload value="#[output application/json --- {orderId: vars.orderId, status: 'DECLINED'}]" doc:name="Answer"/>
@@ -74,7 +128,7 @@
         best effort, so this handler turns the error fields off with: the event keeps
         its trace point and its message, and has no error.type.
       -->
-      <on-error-continue type="MULE:EXPRESSION" logException="false" doc:name="The request could not be read">
+      <on-error-continue type="MULE:EXPRESSION, APP:INVALID_REQUEST" logException="false" doc:name="The request could not be read">
         <set-variable variableName="httpStatus" value="#[400]" doc:name="400"/>
         <set-payload value="#[output application/json --- {orderId: vars.orderId default '', status: 'INVALID'}]" doc:name="Answer"/>
         <tenavu-logger:log tracePoint="error" level="WARN" message="Invalid payment request" eventName="payments.payment_error"

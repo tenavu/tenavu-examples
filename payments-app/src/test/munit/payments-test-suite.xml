@@ -18,9 +18,9 @@
     <http:request-connection host="localhost" port="${http.port}"/>
   </http:request-config>
 
-  <!-- Posts vars.body to vars.path, whatever the status, and keeps the status. -->
+  <!-- Sends vars.body to vars.path (POST unless vars.method says otherwise), whatever the status, and keeps the status. -->
   <sub-flow name="post-to-app">
-    <http:request method="POST" config-ref="test-client" path="#[vars.path]" target="response" targetValue="#[attributes.statusCode]">
+    <http:request method="#[vars.method default 'POST']" config-ref="test-client" path="#[vars.path]" target="response" targetValue="#[attributes.statusCode]">
       <http:body>#[vars.body]</http:body>
       <http:headers>#[{'Authorization': 'Bearer synthetic-token-123456789', 'client_id': 'synthetic-client-1', 'Content-Type': vars.contentType default 'application/json'}]</http:headers>
       <http:response-validator>
@@ -35,6 +35,21 @@
     <set-variable variableName="lines" value="#[output application/java --- (vars.lines as String splitBy '\n') filter ($ contains vars.marker)]"/>
     <set-variable variableName="events" value="#[output application/java --- vars.lines map read($, 'application/json')]"/>
     <set-variable variableName="text" value="#[output application/java --- vars.lines joinBy '\n']"/>
+    <set-variable variableName="byName" value="#[output application/java --- vars.events groupBy $.'otel.event.name']"/>
+  </sub-flow>
+
+  <!-- Takes every payment off the settlement queue: other tests put approved payments on it. -->
+  <sub-flow name="drain-settlements">
+    <set-variable variableName="path" value="/api/settlements"/>
+    <set-variable variableName="body" value="#[output application/json --- {}]"/>
+    <until-successful maxRetries="20" millisBetweenRetries="10">
+      <flow-ref name="post-to-app"/>
+      <choice>
+        <when expression="#[vars.response != 204]">
+          <raise-error type="APP:QUEUE_NOT_EMPTY" description="A payment is still on the settlement queue"/>
+        </when>
+      </choice>
+    </until-successful>
   </sub-flow>
 
   <sub-flow name="set-payment">
@@ -69,18 +84,31 @@
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(201)]"/>
       <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']"
-        is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'internal', 'server.end'])]"/>
+        is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'client.start', 'client.end', 'internal',
+          'client.start', 'client.end', 'producer.send', 'server.end'])]"/>
       <munit-tools:assert-that doc:name="The connector filled the request"
         expression="#[[vars.events[0].'http.request.method', vars.events[0].'http.route', vars.events[0].'tenavu.client.id']]"
         is="#[MunitTools::equalTo(['POST', '/api/payments', 'synthetic-client-1'])]"/>
       <munit-tools:assert-that doc:name="The connector filled the answer"
-        expression="#[[vars.events[4].'http.response.status_code', vars.events[4].'tenavu.outcome', vars.events[4].'tenavu.duration_ms' != null]]"
+        expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome', vars.events[-1].'tenavu.duration_ms' != null]]"
         is="#[MunitTools::equalTo([201, 'success', true])]"/>
-      <munit-tools:assert-that doc:name="The peer and the connector of the call"
-        expression="#[[vars.events[1].'server.service.name', vars.events[1].'tenavu.connector', vars.events[2].'http.response.status_code']]"
+      <munit-tools:assert-that doc:name="The peer, the connector and the status of the card call"
+        expression="#[do { var c = vars.byName.'payments.card_authorisation' --- [c[0].'server.service.name', c[0].'tenavu.connector', c[1].'http.response.status_code'] }]"
         is="#[MunitTools::equalTo(['card-processor', 'http', 200])]"/>
+      <munit-tools:assert-that doc:name="The insert: its operation and the rows it changed, from the call's own result"
+        expression="#[do { var c = vars.byName.'payments.payment_stored' --- [c[0].'tenavu.connector', c[0].'db.operation.name', c[1].'tenavu.db.affected_rows'] }]"
+        is="#[MunitTools::equalTo(['db', 'insert', 1])]"/>
+      <munit-tools:assert-that doc:name="The update"
+        expression="#[do { var c = vars.byName.'payments.payment_approved' --- [c[1].'db.operation.name', c[1].'tenavu.db.affected_rows'] }]"
+        is="#[MunitTools::equalTo(['update', 1])]"/>
+      <munit-tools:assert-that doc:name="The publish: one producer.send, with the system and nothing of the message"
+        expression="#[do { var c = vars.byName.'payments.settlement_queued' --- [sizeOf(c), c[0].'messaging.system.name', c[0].'messaging.destination.name', c[0].'messaging.message.id'] }]"
+        is="#[MunitTools::equalTo([1, 'jms', null, null])]"/>
+      <munit-tools:assert-that doc:name="No statement is written" expression="#[['INSERT INTO', 'UPDATE payments', 'order_id'] filter (vars.text contains $)]"
+        is="#[MunitTools::equalTo([])]"/>
       <munit-tools:assert-that doc:name="processStage of each event, normalised by the connector" expression="#[vars.events.'tenavu.process.stage']"
-        is="#[MunitTools::equalTo(['payment_received', 'card_authorisation', 'card_authorisation', 'card_authorised', 'payment_completed'])]"/>
+        is="#[MunitTools::equalTo(['payment_received', 'payment_pending', 'payment_pending', 'card_authorisation', 'card_authorisation', 'card_authorised',
+          'payment_approved', 'payment_approved', 'settlement_queued', 'payment_completed'])]"/>
       <flow-ref name="assert-nothing-sensitive"/>
       <munit-tools:assert-that doc:name="Last four digits of the card" expression="#[vars.events[0].'tenavu.content'.card.number]"
         is="#[MunitTools::equalTo('************1111')]"/>
@@ -94,9 +122,9 @@
         is="#[MunitTools::equalTo(true)]"/>
       <munit-tools:assert-that doc:name="The Authorization header is not written" expression="#[vars.events[0].'http.request.header.authorization']"
         is="#[MunitTools::nullValue()]"/>
-      <munit-tools:assert-that expression="#[vars.events[2].'tenavu.duration_ms' != null]" is="#[MunitTools::equalTo(true)]"/>
+      <munit-tools:assert-that expression="#[vars.byName.'payments.card_authorisation'[1].'tenavu.duration_ms' != null]" is="#[MunitTools::equalTo(true)]"/>
       <munit-tools:assert-that doc:name="Only the end of the call has a call duration and the flow's is on server.end"
-        expression="#[[vars.events[0].'tenavu.duration_ms', vars.events[1].'tenavu.duration_ms']]" is="#[MunitTools::equalTo([null, null])]"/>
+        expression="#[[vars.events[0].'tenavu.duration_ms', vars.byName.'payments.card_authorisation'[0].'tenavu.duration_ms']]" is="#[MunitTools::equalTo([null, null])]"/>
     </munit:validation>
   </munit:test>
 
@@ -115,8 +143,10 @@
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(402)]"/>
       <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']"
-        is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'error', 'server.end'])]"/>
-      <munit-tools:assert-that expression="#[[vars.events[2].'error.type', vars.events[3].'error.type']]" is="#[MunitTools::equalTo(['HTTP:FORBIDDEN', 'HTTP:FORBIDDEN'])]"/>
+        is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'client.start', 'client.end', 'error', 'server.end'])]"/>
+      <munit-tools:assert-that expression="#[[vars.byName.'payments.card_authorisation'[1].'error.type', vars.events[-2].'error.type']]" is="#[MunitTools::equalTo(['HTTP:FORBIDDEN', 'HTTP:FORBIDDEN'])]"/>
+      <munit-tools:assert-that doc:name="The status the processor refused with" expression="#[vars.byName.'payments.card_authorisation'[1].'http.response.status_code']"
+        is="#[MunitTools::equalTo(403)]"/>
       <munit-tools:assert-that doc:name="The answer the caller saw" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome', vars.events[-1].'tenavu.process.stage']]"
         is="#[MunitTools::equalTo([402, 'declined', 'payment_declined'])]"/>
       <flow-ref name="assert-nothing-sensitive"/>
@@ -137,7 +167,8 @@
     </munit:execution>
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(502)]"/>
-      <munit-tools:assert-that expression="#[vars.events[2].'error.type']" is="#[MunitTools::equalTo('HTTP:INTERNAL_SERVER_ERROR')]"/>
+      <munit-tools:assert-that expression="#[do { var c = vars.byName.'payments.card_authorisation'[1] --- [c.'error.type', c.'http.response.status_code'] }]"
+        is="#[MunitTools::equalTo(['HTTP:INTERNAL_SERVER_ERROR', 500])]"/>
       <munit-tools:assert-that doc:name="Status and the outcome the connector computed" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome']]"
         is="#[MunitTools::equalTo([502, 'failure'])]"/>
       <flow-ref name="assert-nothing-sensitive"/>
@@ -158,24 +189,26 @@
     </munit:execution>
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(504)]"/>
-      <munit-tools:assert-that expression="#[vars.events[2].'error.type']" is="#[MunitTools::equalTo('HTTP:TIMEOUT')]"/>
+      <munit-tools:assert-that doc:name="No response came: no status" expression="#[do { var c = vars.byName.'payments.card_authorisation'[1] --- [c.'error.type', c.'http.response.status_code'] }]"
+        is="#[MunitTools::equalTo(['HTTP:TIMEOUT', null])]"/>
       <munit-tools:assert-that doc:name="Status and the outcome the connector computed" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome']]"
         is="#[MunitTools::equalTo([504, 'failure'])]"/>
       <munit-tools:assert-that doc:name="About the 2 s the app waits"
-        expression="#[vars.events[2].'tenavu.duration_ms' >= 1900 and vars.events[2].'tenavu.duration_ms' &lt; 5000]" is="#[MunitTools::equalTo(true)]"/>
+        expression="#[do { var d = vars.byName.'payments.card_authorisation'[1].'tenavu.duration_ms' --- d >= 1900 and d &lt; 5000 }]" is="#[MunitTools::equalTo(true)]"/>
       <flow-ref name="assert-nothing-sensitive"/>
     </munit:validation>
   </munit:test>
 
-  <munit:test name="transfer-uk-pack-and-iban" description="Sort code, account number, NINO and IBANs">
+  <munit:test name="transfer-uk-pack-and-iban" description="Sort code, account number, NINO and IBANs; the bank accepts it">
     <munit:enable-flow-sources>
       <munit:enable-flow-source value="transfers-flow"/>
+      <munit:enable-flow-source value="bank-mock-flow"/>
     </munit:enable-flow-sources>
     <munit:execution>
       <set-variable variableName="path" value="/api/transfers"/>
       <set-variable variableName="marker" value="TRANSFER-1"/>
       <set-variable variableName="body" value="#[output application/json --- {
-          transferId: 'TRANSFER-1', amount: 100, currency: 'GBP',
+          transferId: 'TRANSFER-1-not-rejected', amount: 100, currency: 'GBP',
           payer: {sortCode: '00-00-00', accountNumber: '00000000', nino: 'AB123456C'},
           payee: {iban: 'GB82WEST12345698765432'},
           reference: 'refund to GB82WEST12345698765432'}]"/>
@@ -184,10 +217,42 @@
     </munit:execution>
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(202)]"/>
-      <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']" is="#[MunitTools::equalTo(['server.start', 'server.end'])]"/>
-      <munit-tools:assert-that doc:name="The flow set 202 for server.end" expression="#[vars.events[1].'http.response.status_code']" is="#[MunitTools::equalTo(202)]"/>
+      <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']" is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'server.end'])]"/>
+      <munit-tools:assert-that doc:name="The flow set 202 for server.end" expression="#[vars.events[-1].'http.response.status_code']" is="#[MunitTools::equalTo(202)]"/>
+      <munit-tools:assert-that doc:name="The SOAP call: the system before it, the transport's status after it"
+        expression="#[do { var c = vars.byName.'banking.transfer_submitted' --- [c[0].'tenavu.connector', c[0].'rpc.system.name', c[1].'rpc.system.name', c[1].'http.response.status_code', c[1].'rpc.status_code'] }]"
+        is="#[MunitTools::equalTo(['wsc', 'soap', 'soap', 200, null])]"/>
       <munit-tools:assert-that expression="#[['00-00-00', '00000000', 'AB123456C', 'GB82WEST12345698765432'] filter (vars.text contains $)]"
         is="#[MunitTools::equalTo([])]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="transfer-refused-by-the-bank" description="A SOAP fault: its code is written, never its reason or detail">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="transfers-flow"/>
+      <munit:enable-flow-source value="bank-mock-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="path" value="/api/transfers"/>
+      <set-variable variableName="marker" value="TRANSFER-REFUSED"/>
+      <set-variable variableName="body" value="#[output application/json --- {
+          transferId: 'TRANSFER-REFUSED', amount: 100, currency: 'GBP', simulate: 'rejected',
+          payee: {iban: 'GB82WEST12345698765432'}, reference: 'rent'}]"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(422)]"/>
+      <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']" is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'error', 'server.end'])]"/>
+      <munit-tools:assert-that doc:name="The fault's code, as rpc.status_code"
+        expression="#[do { var c = vars.byName.'banking.transfer_submitted'[1] --- [c.'error.type', c.'rpc.system.name', c.'rpc.status_code'] }]"
+        is="#[MunitTools::equalTo(['WSC:SOAP_FAULT', 'soap', 'Client'])]"/>
+      <munit-tools:assert-that doc:name="No exception.message on the error event: it would repeat the reason"
+        expression="#[[vars.events[-2].'error.type', vars.events[-2].'exception.message']]" is="#[MunitTools::equalTo(['WSC:SOAP_FAULT', null])]"/>
+      <munit-tools:assert-that doc:name="The answer" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome']]"
+        is="#[MunitTools::equalTo([422, 'rejected'])]"/>
+      <munit-tools:assert-that doc:name="Neither the reason nor the detail, which name the account"
+        expression="#[['GB82WEST12345698765432', 'is closed', 'account-closed-internal-note'] filter (vars.text contains $)]" is="#[MunitTools::equalTo([])]"/>
     </munit:validation>
   </munit:test>
 
@@ -206,6 +271,39 @@
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(202)]"/>
       <munit-tools:assert-that expression="#[vars.events[0].'tenavu.content']" is="#[MunitTools::equalTo('[REDACTED]')]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="reconciliation-is-read-back" description="file:read inside log-request: file.size, never the file's path or name">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="reconciliations-flow"/>
+      <munit:enable-flow-source value="latest-reconciliation-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="path" value="/api/reconciliations"/>
+      <set-variable variableName="contentType" value="text/csv"/>
+      <set-variable variableName="body" value="#['account,amount\n00000000,100.00\n']"/>
+      <flow-ref name="post-to-app"/>
+      <set-variable variableName="written" value="#[vars.response]"/>
+      <set-variable variableName="method" value="GET"/>
+      <set-variable variableName="path" value="/api/reconciliations/latest"/>
+      <set-variable variableName="body" value="#[null]"/>
+      <flow-ref name="post-to-app"/>
+      <set-variable variableName="marker" value="banking.reconciliation_"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[[vars.written, vars.response]]" is="#[MunitTools::equalTo([202, 200])]"/>
+      <munit-tools:assert-that doc:name="The write declares no attributes: nothing is read after it"
+        expression="#[do { var c = vars.byName.'banking.reconciliation_kept'[-1] --- [c.'tenavu.trace_point', c.'tenavu.connector', c.'file.size'] }]"
+        is="#[MunitTools::equalTo(['client.end', 'file', null])]"/>
+      <munit-tools:assert-that doc:name="The read: the size of the file it read"
+        expression="#[do { var c = vars.byName.'banking.reconciliation_read'[-1] --- [c.'tenavu.trace_point', c.'file.size'] }]"
+        is="#[MunitTools::equalTo(['client.end', 31])]"/>
+      <munit-tools:assert-that doc:name="The answer" expression="#[vars.byName.'banking.reconciliation_sent'[-1].'http.response.status_code']"
+        is="#[MunitTools::equalTo(200)]"/>
+      <munit-tools:assert-that doc:name="Neither the path nor the name of the file" expression="#[['latest.csv', p('reconciliations.dir') ++ '/reconciliations'] filter (vars.text contains $)]"
+        is="#[MunitTools::equalTo([])]"/>
     </munit:validation>
   </munit:test>
 
@@ -262,6 +360,145 @@
     </munit:validation>
   </munit:test>
 
+  <munit:test name="duplicate-payment-is-refused" description="An order id seen before: 409 from the insert's SQLSTATE, and the card is not charged again">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="payments-flow"/>
+      <munit:enable-flow-source value="card-processor-mock-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="order" value="ORDER-DUPLICATE"/>
+      <set-variable variableName="simulate" value="approved"/>
+      <flow-ref name="set-payment"/>
+      <flow-ref name="post-to-app"/>
+      <set-variable variableName="first" value="#[vars.response]"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[[vars.first, vars.response]]" is="#[MunitTools::equalTo([201, 409])]"/>
+      <munit-tools:assert-that doc:name="The second request: refused at the insert"
+        expression="#[vars.events[-5 to -1].'tenavu.trace_point']" is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'error', 'server.end'])]"/>
+      <munit-tools:assert-that doc:name="The SQLSTATE and the vendor code of the refused insert"
+        expression="#[do { var c = vars.byName.'payments.payment_stored'[-1] --- [c.'error.type', c.'db.operation.name', c.'db.response.status_code', c.'tenavu.db.vendor_code' != null, c.'tenavu.db.affected_rows'] }]"
+        is="#[MunitTools::equalTo(['DB:QUERY_EXECUTION', 'insert', '23505', true, null])]"/>
+      <munit-tools:assert-that doc:name="No exception.message: a DB error's message repeats the row"
+        expression="#[[vars.events[-2].'error.type', vars.events[-2].'exception.message']]" is="#[MunitTools::equalTo(['DB:QUERY_EXECUTION', null])]"/>
+      <munit-tools:assert-that doc:name="The answer" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome']]"
+        is="#[MunitTools::equalTo([409, 'rejected'])]"/>
+      <munit-tools:assert-that doc:name="The card was charged once: one call to the processor, two events"
+        expression="#[sizeOf(vars.byName.'payments.card_authorisation')]" is="#[MunitTools::equalTo(2)]"/>
+      <munit-tools:assert-that doc:name="Neither the statement nor the database's message" expression="#[['INSERT INTO', 'PRIMARY KEY', 'Unique index', 'order_id'] filter (vars.text contains $)]"
+        is="#[MunitTools::equalTo([])]"/>
+      <flow-ref name="assert-nothing-sensitive"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="settlement-takes-a-payment" description="jms:consume inside log-request: the destination, the message id and the delivery">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="payments-flow"/>
+      <munit:enable-flow-source value="card-processor-mock-flow"/>
+      <munit:enable-flow-source value="settlements-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <flow-ref name="drain-settlements"/>
+      <set-variable variableName="order" value="ORDER-SETTLED"/>
+      <set-variable variableName="simulate" value="approved"/>
+      <flow-ref name="set-payment"/>
+      <flow-ref name="post-to-app"/>
+      <set-variable variableName="paid" value="#[vars.response]"/>
+      <set-variable variableName="path" value="/api/settlements"/>
+      <set-variable variableName="body" value="#[output application/json --- {}]"/>
+      <flow-ref name="post-to-app"/>
+      <set-variable variableName="marker" value="settlements."/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[[vars.paid, vars.response]]" is="#[MunitTools::equalTo([201, 200])]"/>
+      <munit-tools:assert-that doc:name="Before the call: the system"
+        expression="#[do { var c = vars.byName.'settlements.payment_taken'[-2] --- [c.'tenavu.trace_point', c.'tenavu.connector', c.'messaging.system.name'] }]"
+        is="#[MunitTools::equalTo(['client.start', 'jms', 'jms'])]"/>
+      <munit-tools:assert-that doc:name="After the call: from the consumed message"
+        expression="#[do { var c = vars.byName.'settlements.payment_taken'[-1] --- [c.'tenavu.trace_point', c.'error.type', c.'messaging.destination.name',
+          (c.'messaging.message.id' default '') startsWith 'ID:', c.'tenavu.messaging.redelivered', c.'tenavu.messaging.delivery_count'] }]"
+        is="#[MunitTools::equalTo(['client.end', null, 'payments.settlement', true, false, 1])]"/>
+      <munit-tools:assert-that doc:name="The payment this test queued is the one settled"
+        expression="#[do { var e = vars.byName.'settlements.settlement_finished'[-1] --- [e.'app.order.id', e.'http.response.status_code'] }]"
+        is="#[MunitTools::equalTo(['ORDER-SETTLED', 200])]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="nothing-to-settle" description="An empty queue: JMS:TIMEOUT on client.end, 204 to the caller">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="settlements-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <flow-ref name="drain-settlements"/>
+      <set-variable variableName="marker" value="settlements."/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(204)]"/>
+      <munit-tools:assert-that doc:name="No message: the error type, and nothing read"
+        expression="#[do { var c = vars.byName.'settlements.payment_taken'[-1] --- [c.'tenavu.trace_point', c.'error.type', c.'messaging.message.id', c.'messaging.destination.name'] }]"
+        is="#[MunitTools::equalTo(['client.end', 'JMS:TIMEOUT', null, null])]"/>
+      <munit-tools:assert-that doc:name="The answer"
+        expression="#[do { var e = vars.byName.'settlements.settlement_finished'[-1] --- [e.'http.response.status_code', e.'tenavu.outcome'] }]"
+        is="#[MunitTools::equalTo([204, 'success'])]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="no-reconciliation-yet" description="file:read of a missing file: 404, FILE:ILLEGAL_PATH on client.end, never the path">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="latest-reconciliation-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <try doc:name="No file kept">
+        <file:delete config-ref="reconciliations" path="reconciliations/latest.csv"/>
+        <error-handler>
+          <on-error-continue type="FILE:ILLEGAL_PATH" logException="false">
+            <set-variable variableName="deleted" value="#[false]"/>
+          </on-error-continue>
+        </error-handler>
+      </try>
+      <set-variable variableName="method" value="GET"/>
+      <set-variable variableName="path" value="/api/reconciliations/latest"/>
+      <set-variable variableName="body" value="#[null]"/>
+      <flow-ref name="post-to-app"/>
+      <set-variable variableName="marker" value="banking.reconciliation_"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(404)]"/>
+      <munit-tools:assert-that doc:name="The read failed with the file connector's type"
+        expression="#[do { var c = vars.byName.'banking.reconciliation_read'[-1] --- [c.'tenavu.trace_point', c.'error.type', c.'file.size'] }]"
+        is="#[MunitTools::equalTo(['client.end', 'FILE:ILLEGAL_PATH', null])]"/>
+      <munit-tools:assert-that doc:name="The answer" expression="#[do { var e = vars.byName.'banking.reconciliation_sent'[-1] --- [e.'http.response.status_code', e.'tenavu.outcome'] }]"
+        is="#[MunitTools::equalTo([404, 'rejected'])]"/>
+      <munit-tools:assert-that doc:name="Neither the path nor the name of the file" expression="#[['latest.csv', p('reconciliations.dir') ++ '/reconciliations'] filter (vars.text contains $)]"
+        is="#[MunitTools::equalTo([])]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="payment-without-order-id" description="No order id: 400 before anything is kept or charged">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="payments-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="path" value="/api/payments"/>
+      <set-variable variableName="body" value="#[output application/json --- {amount: 25.50, currency: 'GBP', note: 'NO-ORDER-ID'}]"/>
+      <flow-ref name="post-to-app"/>
+      <set-variable variableName="marker" value="NO-ORDER-ID"/>
+      <flow-ref name="read-lines"/>
+      <set-variable variableName="marker" value="#[vars.events[-1].'tenavu.correlation_id']" doc:name="Every event of that request"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(400)]"/>
+      <munit-tools:assert-that doc:name="Nothing kept, nothing charged" expression="#[vars.events.'tenavu.trace_point']"
+        is="#[MunitTools::equalTo(['server.start', 'error', 'server.end'])]"/>
+    </munit:validation>
+  </munit:test>
+
   <munit:test name="malformed-payment-is-rejected" description="A body that is not JSON: 400, and nothing of it in the log">
     <munit:enable-flow-sources>
       <munit:enable-flow-source value="payments-flow"/>
@@ -275,10 +512,10 @@
     </munit:execution>
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(400)]"/>
-      <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']" is="#[MunitTools::equalTo(['error', 'server.end'])]"/>
+      <munit-tools:assert-that expression="#[vars.events[-2 to -1].'tenavu.trace_point']" is="#[MunitTools::equalTo(['error', 'server.end'])]"/>
       <munit-tools:assert-that doc:name="The error fields are off: the description quotes the body"
-        expression="#[[vars.events[0].'error.type', vars.events[0].'exception.message']]" is="#[MunitTools::equalTo([null, null])]"/>
-      <munit-tools:assert-that doc:name="Status and the application's outcome" expression="#[[vars.events[1].'http.response.status_code', vars.events[1].'tenavu.outcome']]"
+        expression="#[[vars.events[-2].'error.type', vars.events[-2].'exception.message']]" is="#[MunitTools::equalTo([null, null])]"/>
+      <munit-tools:assert-that doc:name="Status and the application's outcome" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome']]"
         is="#[MunitTools::equalTo([400, 'rejected'])]"/>
       <file:read path="#[p('tenavu.logger.lines')]" target="allLines" outputMimeType="text/plain" doc:name="Every line, whatever its event"/>
       <munit-tools:assert-that expression="#[output application/java --- ['5555555555554444', 'John Broken'] filter ((vars.allLines as String) contains $)]" is="#[MunitTools::equalTo([])]"/>

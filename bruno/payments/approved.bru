@@ -15,9 +15,14 @@ headers {
   client_id: synthetic-client-1
 }
 
+script:pre-request {
+  // A new order id on each run: the app keeps every order id it has seen, and refuses one seen before.
+  bru.setVar("orderId", "ORDER-" + Date.now());
+}
+
 body:json {
   {
-    "orderId": "ORDER-1001",
+    "orderId": "{{orderId}}",
     "amount": 25.5,
     "currency": "GBP",
     "simulate": "approved",
@@ -41,8 +46,11 @@ assert {
 }
 
 docs {
-  Five events: server.start, client.start, client.end, internal, server.end, with processStage
-  on each (tenavu.process.stage, in lowercase snake_case: payment_received, card_authorisation...).
+  Ten events: server.start; the insert of the pending payment (client.start, client.end with
+  db.operation.name insert and tenavu.db.affected_rows 1); the card call (client.start, client.end with
+  http.response.status_code 200); internal; the update (affected_rows 1); producer.send with
+  messaging.system.name jms; server.end. processStage is on each (tenavu.process.stage, in lowercase
+  snake_case: payment_received, payment_pending, card_authorisation...). Never the SQL statement.
   The client_id header becomes tenavu.client.id.
   Expect: card number ************1111, no cvv, no Authorization header,
   holderName, email, phone and postcode [REDACTED], customerReference hmac:...

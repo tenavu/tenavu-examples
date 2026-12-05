@@ -1,0 +1,24 @@
+meta {
+  name: Latest reconciliation
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/reconciliations/latest
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer synthetic-token-123456789
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Reads back the file Reconciliation CSV kept (run it first; 404 when there is none). client.end
+  of file:read has file.size (30 bytes for the file that request sends), never the file's path or name.
+}

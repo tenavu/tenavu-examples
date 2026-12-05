@@ -14,9 +14,14 @@ headers {
   Authorization: Bearer synthetic-token-123456789
 }
 
+script:pre-request {
+  // A new order id on each run: the app keeps every order id it has seen, and refuses one seen before.
+  bru.setVar("orderId", "ORDER-" + Date.now());
+}
+
 body:json {
   {
-    "orderId": "ORDER-1004",
+    "orderId": "{{orderId}}",
     "amount": 25.5,
     "currency": "GBP",
     "simulate": "timeout",
@@ -40,6 +45,6 @@ assert {
 }
 
 docs {
-  The processor answers after 5 s, the app waits 2 s: error.type HTTP:TIMEOUT on client.end, tenavu.duration_ms about 2000 there; server.end has 504 and outcome failure.
+  The processor answers after 5 s, the app waits 2 s: error.type HTTP:TIMEOUT on client.end and no status (no response came), tenavu.duration_ms about 2000 there; server.end has 504 and outcome failure.
   Test data only: 4111111111111111 is a published test card number.
 }

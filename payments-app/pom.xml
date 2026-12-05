@@ -27,6 +27,12 @@
     <munit.version>3.6.3</munit.version>
     <mule-http-connector.version>1.11.3</mule-http-connector.version>
     <mule-file-connector.version>1.5.5</mule-file-connector.version>
+    <!-- The newest public DB (1.16.3) and WSC (2.2.4) do not deploy on CE 4.9.0 (tenavu-logger). -->
+    <mule-db-connector.version>1.16.0</mule-db-connector.version>
+    <mule-jms-connector.version>1.10.3</mule-jms-connector.version>
+    <mule-wsc-connector.version>2.1.4</mule-wsc-connector.version>
+    <h2.version>2.2.224</h2.version>
+    <activemq.version>5.16.8</activemq.version>
     <tenavu.logger.lines>${project.build.directory}/tenavu-logger-lines.log</tenavu.logger.lines>
   </properties>
 
@@ -43,13 +49,48 @@
       <version>${mule-http-connector.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
-    <!-- Only the tests read files: they check the written log lines. -->
+    <!-- The reconciliation file is kept and read back; the tests also read the written log lines. -->
     <dependency>
       <groupId>org.mule.connectors</groupId>
       <artifactId>mule-file-connector</artifactId>
       <version>${mule-file-connector.version}</version>
       <classifier>mule-plugin</classifier>
-      <scope>test</scope>
+    </dependency>
+    <!-- Payments are kept in H2, in memory: the example needs no database server. -->
+    <dependency>
+      <groupId>org.mule.connectors</groupId>
+      <artifactId>mule-db-connector</artifactId>
+      <version>${mule-db-connector.version}</version>
+      <classifier>mule-plugin</classifier>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <version>${h2.version}</version>
+    </dependency>
+    <!-- Approved payments wait for settlement on a queue of an ActiveMQ broker inside the application. -->
+    <dependency>
+      <groupId>org.mule.connectors</groupId>
+      <artifactId>mule-jms-connector</artifactId>
+      <version>${mule-jms-connector.version}</version>
+      <classifier>mule-plugin</classifier>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.activemq</groupId>
+      <artifactId>activemq-broker</artifactId>
+      <version>${activemq.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.activemq</groupId>
+      <artifactId>activemq-client</artifactId>
+      <version>${activemq.version}</version>
+    </dependency>
+    <!-- Transfers go to a simulated bank's SOAP service. -->
+    <dependency>
+      <groupId>org.mule.connectors</groupId>
+      <artifactId>mule-wsc-connector</artifactId>
+      <version>${mule-wsc-connector.version}</version>
+      <classifier>mule-plugin</classifier>
     </dependency>
     <dependency>
       <groupId>com.mulesoft.munit</groupId>
@@ -74,6 +115,23 @@
         <artifactId>mule-maven-plugin</artifactId>
         <version>${mule-maven-plugin.version}</version>
         <extensions>true</extensions>
+        <!-- The DB and JMS connectors load the driver and the broker from the application. -->
+        <configuration>
+          <sharedLibraries>
+            <sharedLibrary>
+              <groupId>com.h2database</groupId>
+              <artifactId>h2</artifactId>
+            </sharedLibrary>
+            <sharedLibrary>
+              <groupId>org.apache.activemq</groupId>
+              <artifactId>activemq-broker</artifactId>
+            </sharedLibrary>
+            <sharedLibrary>
+              <groupId>org.apache.activemq</groupId>
+              <artifactId>activemq-client</artifactId>
+            </sharedLibrary>
+          </sharedLibraries>
+        </configuration>
       </plugin>
       <!-- The tests append to this file: without this, a build without "clean" reads old lines. -->
       <plugin>
@@ -124,6 +182,7 @@
           <systemPropertyVariables>
             <tenavu.logger.lines>${tenavu.logger.lines}</tenavu.logger.lines>
             <tenavu.policy.hash_key>test-only-key</tenavu.policy.hash_key>
+            <reconciliations.dir>${project.build.directory}</reconciliations.dir>
           </systemPropertyVariables>
         </configuration>
       </plugin>

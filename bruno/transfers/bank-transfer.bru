@@ -37,5 +37,7 @@ assert {
 
 docs {
   The uk pack masks sortCode, accountNumber and nino; the IBAN detector masks the IBAN, also inside
-  the free text of reference (in content and in body). All values are made up.
+  the free text of reference (in content and in body). The transfer goes to the simulated bank's
+  SOAP service: client.start and client.end of wsc:consume have rpc.system.name soap, and client.end
+  the transport's http.response.status_code 200. All values are made up.
 }

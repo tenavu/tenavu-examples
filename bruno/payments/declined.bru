@@ -14,9 +14,14 @@ headers {
   Authorization: Bearer synthetic-token-123456789
 }
 
+script:pre-request {
+  // A new order id on each run: the app keeps every order id it has seen, and refuses one seen before.
+  bru.setVar("orderId", "ORDER-" + Date.now());
+}
+
 body:json {
   {
-    "orderId": "ORDER-1002",
+    "orderId": "{{orderId}}",
     "amount": 25.5,
     "currency": "GBP",
     "simulate": "declined",
@@ -40,7 +45,7 @@ assert {
 }
 
 docs {
-  client.end at ERROR with error.type HTTP:FORBIDDEN, then error at WARN, then server.end at WARN with
+  client.end of the card call at ERROR with error.type HTTP:FORBIDDEN and http.response.status_code 403, then error at WARN, then server.end at WARN with
   status 402 and outcome declined.
   Test data only: 4111111111111111 is a published test card number.
 }
