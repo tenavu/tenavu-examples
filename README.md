@@ -137,8 +137,8 @@ any editor that indents JSON (or pipe the log through `jq`). The `server.end` of
 {"timestamp":"2026-12-04T20:56:52.812Z","severity_text":"INFO","severity_number":9,"body":"Payment approved","service.name":"payments-app","service.version":"1.0.0-SNAPSHOT","deployment.environment.name":"local","tenavu.contract.version":"1.0","tenavu.correlation_id":"3b650b50-f025-11f1-b4d8-be98d499427e","tenavu.flow.name":"payments-flow","otel.event.name":"payments.payment_finished","tenavu.trace_point":"server.end","tenavu.process.stage":"payment_completed","http.response.status_code":201,"tenavu.duration_ms":181,"tenavu.media_type":"application/json","app.order.id":"ORDER-1001","tenavu.outcome":"success"}
 ```
 
-The application gave the message, the event name, the trace point, the process stage and
-`app.order.id`; the connector filled the rest, including the status, the duration since
+The application gave the message, the event name, the trace point, the process stage (passed as
+`PAYMENT_COMPLETED`, written normalised) and `app.order.id`; the connector filled the rest, including the status, the duration since
 `server.start` and the outcome.
 
 ## Run it on your own Mule CE
@@ -251,10 +251,11 @@ Exchange until you delete it there.
 
 | Where | How | Date |
 |---|---|---|
-| Mule CE 4.9.0, Java 17, connector `9ea65e9` (one JSON line, the stage normalised) | MUnit (10 tests), and the collection against the Docker image: 30 events, all valid against the contract's event schema, each line only JSON | 2026-12-05 |
+| Mule CE 4.9.0, Java 17, connector `9ea65e9` (one JSON line, the stage normalised) | MUnit (10 tests), and the collection against the Docker image: 30 events, all valid against the contract's event schema, the message of each line one JSON object and nothing after it | 2026-12-05 |
 | Mule CE 4.9.0, Java 17, connector `673314f` | MUnit (10 tests), and the collection against the Docker image: 30 events | 2026-12-04 |
 | CE, `strict` mode with DEBUG payload | the collection against the Docker image, `TENAVU_POLICY_MODE=strict TENAVU_PAYLOAD_ENABLED=true TENAVU_LOG_LEVEL=DEBUG` | 2026-12-04 |
 | CloudHub 2.0, Mule 4.9.17 LTS, Java 17, connector `673314f` | the collection: 30 events, all valid against the contract's event schema, masking as in Docker | 2026-12-04 |
 
 Not checked: a company policy from a jar here (the connector's own tests cover it on CE), the hash
-key from the Secure Configuration Properties module, other runtimes, more than one replica.
+key from the Secure Configuration Properties module, other runtimes, more than one replica, and
+CloudHub 2.0 with connector `9ea65e9`.

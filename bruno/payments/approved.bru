@@ -42,7 +42,8 @@ assert {
 
 docs {
   Five events: server.start, client.start, client.end, internal, server.end, with processStage
-  on each (tenavu.process.stage). The client_id header becomes tenavu.client.id.
+  on each (tenavu.process.stage, in lowercase snake_case: payment_received, card_authorisation...).
+  The client_id header becomes tenavu.client.id.
   Expect: card number ************1111, no cvv, no Authorization header,
   holderName, email, phone and postcode [REDACTED], customerReference hmac:...
   Test data only: 4111111111111111 is a published test card number.
