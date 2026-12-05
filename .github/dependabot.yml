@@ -38,7 +38,8 @@ updates:
     commit-message:
       prefix: build
     # The connector comes from connector.ref. The others were measured on CE 4.9.0 in
-    # tenavu-logger: newer versions do not run there.
+    # tenavu-logger: newer versions do not run there (the database and web service consumer
+    # connectors were measured here too).
     ignore:
       - dependency-name: "com.tenavu:*"
       - dependency-name: "com.mulesoft.munit:munit-runner"
@@ -51,3 +52,7 @@ updates:
         versions: ["[1.5.6,)"]
       - dependency-name: "org.mule.connectors:mule-http-connector"
         versions: ["[1.12.0,1.12.3]"]
+      - dependency-name: "org.mule.connectors:mule-db-connector"
+        versions: ["[1.16.1,)"]
+      - dependency-name: "org.mule.connectors:mule-wsc-connector"
+        versions: ["[2.1.5,)"]

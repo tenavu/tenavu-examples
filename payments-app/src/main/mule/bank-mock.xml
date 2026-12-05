@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+  <!--
+    Stands for a bank's SOAP 1.1 transfer service (wsdl/bank.wsdl). A request whose simulate is
+    "rejected" gets a fault, soap:Client, whose reason names the account: the connector never
+    writes a fault's reason or detail. Anything else is accepted with a bank reference. It logs nothing.
+  -->
+  <flow name="bank-mock-flow">
+    <http:listener config-ref="processor-listener" path="/bank/transfers" allowedMethods="POST" doc:name="POST /bank/transfers">
+      <http:response statusCode="#[vars.httpStatus default 200]"/>
+    </http:listener>
+    <choice doc:name="Scenario">
+      <when expression="#[(payload.Envelope.Body.SubmitTransfer.simulate default '') == 'rejected']">
+        <set-variable variableName="httpStatus" value="#[500]" doc:name="500, as SOAP 1.1 answers a fault"/>
+        <set-payload mimeType="text/xml" doc:name="Fault"
+          value='&lt;?xml version="1.0"?&gt;&lt;soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"&gt;&lt;soap:Body&gt;&lt;soap:Fault&gt;&lt;faultcode&gt;soap:Client&lt;/faultcode&gt;&lt;faultstring&gt;Payee account GB82WEST12345698765432 is closed&lt;/faultstring&gt;&lt;detail&gt;&lt;ns:why xmlns:ns="http://examples.tenavu.com/bank"&gt;account-closed-internal-note&lt;/ns:why&gt;&lt;/detail&gt;&lt;/soap:Fault&gt;&lt;/soap:Body&gt;&lt;/soap:Envelope&gt;'/>
+      </when>
+      <otherwise>
+        <set-payload mimeType="text/xml" doc:name="Accepted"
+          value='&lt;?xml version="1.0"?&gt;&lt;soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"&gt;&lt;soap:Body&gt;&lt;ns:SubmitTransferResponse xmlns:ns="http://examples.tenavu.com/bank"&gt;&lt;ns:bankReference&gt;BANK-REF-0001&lt;/ns:bankReference&gt;&lt;/ns:SubmitTransferResponse&gt;&lt;/soap:Body&gt;&lt;/soap:Envelope&gt;'/>
+      </otherwise>
+    </choice>
+  </flow>
+</mule>

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:jms="http://www.mulesoft.org/schema/mule/jms"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/jms http://www.mulesoft.org/schema/mule/jms/current/mule-jms.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd">
+  <!--
+    Settles the oldest approved payment: takes one message off the settlement queue. log-request
+    around jms:consume fills messaging.destination.name, messaging.message.id,
+    tenavu.messaging.redelivered and tenavu.messaging.delivery_count from the consumed message, and
+    never its user properties. An empty queue is a JMS:TIMEOUT: 204, nothing to settle.
+  -->
+  <flow name="settlements-flow">
+    <http:listener config-ref="api-listener" path="/api/settlements" allowedMethods="POST" doc:name="POST /api/settlements">
+      <http:response statusCode="#[vars.httpStatus default 200]"/>
+      <http:error-response statusCode="#[vars.httpStatus default 500]"/>
+    </http:listener>
+    <tenavu-logger:log tracePoint="server.start" message="Settlement requested" eventName="settlements.settlement_requested"
+      processStage="SETTLEMENT_REQUESTED" doc:name="Log the request"/>
+    <tenavu-logger:log-request eventName="settlements.payment_taken" message="Payment taken off the queue" peer="settlement"
+      processStage="SETTLEMENT_TAKEN" doc:name="Around the consume">
+      <jms:consume config-ref="settlement-queue" destination="${settlement.queue}" maximumWait="1" maximumWaitUnit="SECONDS"
+        doc:name="Take the oldest approved payment"/>
+    </tenavu-logger:log-request>
+    <set-variable variableName="orderId" value="#[payload.orderId default '']" doc:name="The settled order"/>
+    <set-variable variableName="httpStatus" value="#[200]" doc:name="200"/>
+    <set-payload value="#[output application/json --- {orderId: vars.orderId, status: 'SETTLED'}]" doc:name="Answer"/>
+    <tenavu-logger:log tracePoint="server.end" message="Payment settled" eventName="settlements.settlement_finished"
+      processStage="SETTLEMENT_COMPLETED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the answer"/>
+    <error-handler>
+      <on-error-continue type="JMS:TIMEOUT" logException="false" doc:name="Nothing on the queue">
+        <set-variable variableName="httpStatus" value="#[204]" doc:name="204"/>
+        <set-payload value="#[null]" doc:name="No body"/>
+        <tenavu-logger:log tracePoint="server.end" message="Nothing to settle" eventName="settlements.settlement_finished"
+          processStage="SETTLEMENT_EMPTY" outcome="success" doc:name="Log the answer"/>
+      </on-error-continue>
+      <on-error-continue type="ANY" logException="false" doc:name="Anything else">
+        <set-variable variableName="httpStatus" value="#[500]" doc:name="500"/>
+        <set-payload value="#[output application/json --- {status: 'FAILED'}]" doc:name="Answer"/>
+        <tenavu-logger:log tracePoint="error" level="ERROR" message="Settlement failed" eventName="settlements.settlement_error"
+          processStage="SETTLEMENT_FAILED" doc:name="Log the failure"/>
+        <tenavu-logger:log tracePoint="server.end" level="ERROR" message="Settlement failed" eventName="settlements.settlement_finished"
+          processStage="SETTLEMENT_FAILED" doc:name="Log the answer"/>
+      </on-error-continue>
+    </error-handler>
+  </flow>
+</mule>

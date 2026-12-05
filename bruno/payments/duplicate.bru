@@ -1,0 +1,48 @@
+meta {
+  name: Duplicate payment
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/payments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer synthetic-token-123456789
+}
+
+body:json {
+  {
+    "orderId": "{{orderId}}",
+    "amount": 25.5,
+    "currency": "GBP",
+    "simulate": "approved",
+    "customerReference": "CUST-SYNTHETIC-77",
+    "card": {
+      "number": "4111111111111111",
+      "expiry": "12/30",
+      "cvv": "987",
+      "holderName": "Jane Example"
+    },
+    "customer": {
+      "email": "jane.example@example.com",
+      "phone": "+447700900123",
+      "postcode": "ZZ1 1ZZ"
+    }
+  }
+}
+
+assert {
+  res.status: eq 409
+}
+
+docs {
+  Sends again the last order id of this run (run it after one of the payments above). The insert
+  is refused before the card is charged: client.end at ERROR with error.type DB:QUERY_EXECUTION,
+  db.response.status_code 23505 (the SQLSTATE) and tenavu.db.vendor_code; the error event has no
+  exception.message, which would repeat the row. server.end has 409 and outcome rejected.
+  Test data only: 4111111111111111 is a published test card number.
+}

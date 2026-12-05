@@ -1,0 +1,33 @@
+meta {
+  name: Settle a payment
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/settlements
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer synthetic-token-123456789
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("a payment settled, or none waiting", function() {
+    expect([200, 204]).to.include(res.getStatus());
+  });
+}
+
+docs {
+  Takes the oldest approved payment off the settlement queue. 200: client.end of jms:consume has
+  messaging.destination.name payments.settlement, messaging.message.id (ID:...),
+  tenavu.messaging.redelivered false and tenavu.messaging.delivery_count 1; never the message's user
+  properties. 204: the queue was empty, client.end has error.type JMS:TIMEOUT and nothing else of a
+  message; server.end has outcome success.
+}

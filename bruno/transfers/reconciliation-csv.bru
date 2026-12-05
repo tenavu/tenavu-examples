@@ -1,7 +1,7 @@
 meta {
   name: Reconciliation CSV
   type: http
-  seq: 2
+  seq: 3
 }
 
 post {
@@ -25,5 +25,7 @@ assert {
 }
 
 docs {
-  A CSV body is not read: tenavu.content is [REDACTED].
+  A CSV body is not read: tenavu.content is [REDACTED]. The file is kept with file:write, inside
+  log-request: file:write declares no attributes, so its client.end reads none. Never the file's
+  path or name.
 }

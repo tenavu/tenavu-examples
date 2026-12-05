@@ -2,40 +2,136 @@
 <mule xmlns="http://www.mulesoft.org/schema/mule/core"
       xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
       xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
       xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
         http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd
+        http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd
         http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd">
 
-  <!-- A bank transfer: the uk pack (sortCode, accountNumber, nino) and the IBAN detector. -->
+  <!--
+    A bank transfer: the uk pack (sortCode, accountNumber, nino) and the IBAN detector. The transfer
+    goes to the simulated bank's SOAP service (bank-mock.xml): log-request fills rpc.system.name
+    soap and, after the call, the transport status or the fault's code. A fault's reason and detail
+    name the account: they are never written, not even as the error event's exception.message.
+  -->
   <flow name="transfers-flow">
     <http:listener config-ref="api-listener" path="/api/transfers" allowedMethods="POST" doc:name="POST /api/transfers">
       <http:response statusCode="#[vars.httpStatus default 202]"/>
+      <http:error-response statusCode="#[vars.httpStatus default 500]"/>
     </http:listener>
+    <set-variable variableName="transferId" value="#[payload.transferId default '']" doc:name="Keep the transfer id"/>
     <tenavu-logger:log message="#['Transfer requested: ' ++ (payload.reference default '')]" eventName="banking.transfer_requested"
-      tracePoint="server.start" content="#[payload]" attributes="#[{'app.transfer.id': payload.transferId default ''}]" doc:name="Log the transfer"/>
+      tracePoint="server.start" content="#[payload]" attributes="#[{'app.transfer.id': vars.transferId}]" doc:name="Log the transfer"/>
+    <tenavu-logger:log-request eventName="banking.transfer_submitted" message="Transfer sent to the bank" peer="bank"
+      processStage="TRANSFER_SUBMITTED" attributes="#[{'app.transfer.id': vars.transferId}]" target="bankAnswer" doc:name="Around the SOAP call">
+      <wsc:consume config-ref="bank" operation="SubmitTransfer" doc:name="Submit the transfer">
+        <wsc:message>
+          <wsc:body>#[output application/xml ns b http://examples.tenavu.com/bank --- {b#SubmitTransfer: {
+            b#transferId: payload.transferId, b#amount: payload.amount, b#currency: payload.currency,
+            b#payeeIban: payload.payee.iban, b#simulate: payload.simulate default 'accepted'}}]</wsc:body>
+        </wsc:message>
+      </wsc:consume>
+    </tenavu-logger:log-request>
     <set-variable variableName="httpStatus" value="#[202]" doc:name="202"/>
-    <set-payload value="#[output application/json --- {transferId: payload.transferId, status: 'ACCEPTED'}]" doc:name="Answer"/>
+    <set-payload value="#[output application/json --- {transferId: vars.transferId, status: 'ACCEPTED'}]" doc:name="Answer"/>
     <tenavu-logger:log message="Transfer accepted" eventName="banking.transfer_accepted" tracePoint="server.end"
-      attributes="#[{'app.transfer.id': payload.transferId default ''}]" doc:name="Log the answer"/>
+      attributes="#[{'app.transfer.id': vars.transferId}]" doc:name="Log the answer"/>
+    <error-handler>
+      <on-error-continue type="WSC:SOAP_FAULT" logException="false" doc:name="Refused by the bank">
+        <set-variable variableName="httpStatus" value="#[422]" doc:name="422"/>
+        <set-payload value="#[output application/json --- {transferId: vars.transferId, status: 'REJECTED'}]" doc:name="Answer"/>
+        <tenavu-logger:log tracePoint="error" level="WARN" message="Transfer refused by the bank" eventName="banking.transfer_error"
+          processStage="TRANSFER_REJECTED" attributes="#[{'app.transfer.id': vars.transferId}]" doc:name="Log the refusal"/>
+        <tenavu-logger:log tracePoint="server.end" level="WARN" message="Transfer refused" eventName="banking.transfer_rejected"
+          processStage="TRANSFER_REJECTED" outcome="rejected" attributes="#[{'app.transfer.id': vars.transferId}]" doc:name="Log the answer"/>
+      </on-error-continue>
+      <!-- A body that is not JSON: the error's description quotes it, so the error fields are off. -->
+      <on-error-continue type="MULE:EXPRESSION" logException="false" doc:name="The request could not be read">
+        <set-variable variableName="httpStatus" value="#[400]" doc:name="400"/>
+        <set-payload value="#[output application/json --- {status: 'INVALID'}]" doc:name="Answer"/>
+        <tenavu-logger:log tracePoint="error" level="WARN" message="Invalid transfer request" eventName="banking.transfer_error"
+          processStage="TRANSFER_REJECTED" error="#[null]" doc:name="Log the failure"/>
+        <tenavu-logger:log tracePoint="server.end" level="WARN" message="Invalid transfer request" eventName="banking.transfer_failed"
+          processStage="TRANSFER_REJECTED" outcome="rejected" error="#[null]" doc:name="Log the answer"/>
+      </on-error-continue>
+      <on-error-continue type="ANY" logException="false" doc:name="Anything else">
+        <set-variable variableName="httpStatus" value="#[500]" doc:name="500"/>
+        <set-payload value="#[output application/json --- {transferId: vars.transferId default '', status: 'FAILED'}]" doc:name="Answer"/>
+        <tenavu-logger:log tracePoint="error" level="ERROR" message="Transfer failed" eventName="banking.transfer_error"
+          processStage="TRANSFER_FAILED" attributes="#[{'app.transfer.id': vars.transferId default ''}]" doc:name="Log the failure"/>
+        <tenavu-logger:log tracePoint="server.end" level="ERROR" message="Transfer failed" eventName="banking.transfer_failed"
+          processStage="TRANSFER_FAILED" attributes="#[{'app.transfer.id': vars.transferId default ''}]" doc:name="Log the answer"/>
+      </on-error-continue>
+    </error-handler>
   </flow>
 
   <!--
     A reconciliation file. The media type (also written as tenavu.media_type) decides what the connector reads: CSV and XML are written
-    as [REDACTED], text/plain is read as one string, JSON is masked field by field.
+    as [REDACTED], text/plain is read as one string, JSON is masked field by field. The file is kept
+    (file:write declares no attributes, so its client.end reads none) and GET reads it back
+    (file:read: file.size). A file's path and name are never written above DEBUG.
   -->
   <flow name="reconciliations-flow">
     <http:listener config-ref="api-listener" path="/api/reconciliations" allowedMethods="POST" doc:name="POST /api/reconciliations">
       <http:response statusCode="#[vars.httpStatus default 202]"/>
+      <http:error-response statusCode="#[vars.httpStatus default 500]"/>
     </http:listener>
     <tenavu-logger:log message="Reconciliation file received" eventName="banking.reconciliation_received" tracePoint="server.start"
       content="#[payload]" doc:name="Log the file"/>
+    <tenavu-logger:log-request eventName="banking.reconciliation_kept" message="Reconciliation file kept" peer="reconciliations"
+      processStage="RECONCILIATION_KEPT" doc:name="Around the write">
+      <file:write config-ref="reconciliations" path="reconciliations/latest.csv" doc:name="Keep it"/>
+    </tenavu-logger:log-request>
     <set-variable variableName="httpStatus" value="#[202]" doc:name="202"/>
     <set-payload value="#[output application/json --- {status: 'ACCEPTED'}]" doc:name="Answer"/>
     <tenavu-logger:log message="Reconciliation file accepted" eventName="banking.reconciliation_accepted" tracePoint="server.end" doc:name="Log the answer"/>
+    <error-handler>
+      <!-- A FILE: error's description names the path: error="#[null]" leaves out the error fields. -->
+      <on-error-continue type="ANY" logException="false" doc:name="Anything else">
+        <set-variable variableName="httpStatus" value="#[500]" doc:name="500"/>
+        <set-payload value="#[output application/json --- {status: 'FAILED'}]" doc:name="Answer"/>
+        <tenavu-logger:log tracePoint="error" level="ERROR" message="Reconciliation file failed" eventName="banking.reconciliation_error"
+          error="#[null]" doc:name="Log the failure"/>
+        <tenavu-logger:log tracePoint="server.end" level="ERROR" message="Reconciliation file failed" eventName="banking.reconciliation_failed"
+          error="#[null]" doc:name="Log the answer"/>
+      </on-error-continue>
+    </error-handler>
   </flow>
 
+  <flow name="latest-reconciliation-flow">
+    <http:listener config-ref="api-listener" path="/api/reconciliations/latest" allowedMethods="GET" doc:name="GET /api/reconciliations/latest">
+      <http:response statusCode="#[vars.httpStatus default 200]"/>
+      <http:error-response statusCode="#[vars.httpStatus default 500]"/>
+    </http:listener>
+    <tenavu-logger:log message="Latest reconciliation file requested" eventName="banking.reconciliation_requested" tracePoint="server.start" doc:name="Log the request"/>
+    <tenavu-logger:log-request eventName="banking.reconciliation_read" message="Reconciliation file read" peer="reconciliations"
+      processStage="RECONCILIATION_READ" doc:name="Around the read">
+      <file:read config-ref="reconciliations" path="reconciliations/latest.csv" outputMimeType="text/csv" doc:name="Read it back"/>
+    </tenavu-logger:log-request>
+    <set-variable variableName="httpStatus" value="#[200]" doc:name="200"/>
+    <tenavu-logger:log message="Reconciliation file sent" eventName="banking.reconciliation_sent" tracePoint="server.end" doc:name="Log the answer"/>
+    <error-handler>
+      <on-error-continue type="FILE:ILLEGAL_PATH" logException="false" doc:name="No file yet">
+        <set-variable variableName="httpStatus" value="#[404]" doc:name="404"/>
+        <set-payload value="#[output application/json --- {status: 'NO_FILE'}]" doc:name="Answer"/>
+        <tenavu-logger:log message="No reconciliation file yet" eventName="banking.reconciliation_sent" tracePoint="server.end"
+          outcome="rejected" doc:name="Log the answer"/>
+      </on-error-continue>
+      <!-- A FILE: error's description names the path: error="#[null]" leaves out the error fields. -->
+      <on-error-continue type="ANY" logException="false" doc:name="Anything else">
+        <set-variable variableName="httpStatus" value="#[500]" doc:name="500"/>
+        <set-payload value="#[output application/json --- {status: 'FAILED'}]" doc:name="Answer"/>
+        <tenavu-logger:log tracePoint="error" level="ERROR" message="Reconciliation file failed" eventName="banking.reconciliation_error"
+          error="#[null]" doc:name="Log the failure"/>
+        <tenavu-logger:log tracePoint="server.end" level="ERROR" message="Reconciliation file failed" eventName="banking.reconciliation_failed"
+          error="#[null]" doc:name="Log the answer"/>
+      </on-error-continue>
+    </error-handler>
+  </flow>
   <!--
     A place to try anything: "note" becomes the event's body, the request its content and, at DEBUG
     with tenavu.payload.enabled=true, its payload. Use it for large bodies and for the cases the

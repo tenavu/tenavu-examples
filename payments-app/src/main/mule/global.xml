@@ -2,9 +2,17 @@
 <mule xmlns="http://www.mulesoft.org/schema/mule/core"
       xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
       xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:jms="http://www.mulesoft.org/schema/mule/jms"
+      xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
-        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+        http://www.mulesoft.org/schema/mule/jms http://www.mulesoft.org/schema/mule/jms/current/mule-jms.xsd
+        http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd
+        http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd">
 
   <configuration-properties file="app.properties" doc:name="Application properties"/>
 
@@ -12,12 +20,31 @@
     <http:listener-connection host="0.0.0.0" port="${http.port}"/>
   </http:listener-config>
 
-  <!-- The simulated processor listens apart, on the loopback address: only this application calls it. -->
-  <http:listener-config name="processor-listener" doc:name="Simulated processor listener">
+  <!-- The simulated processor and bank listen apart, on the loopback address: only this application calls them. -->
+  <http:listener-config name="processor-listener" doc:name="Simulated partners' listener">
     <http:listener-connection host="127.0.0.1" port="${processor.port}"/>
   </http:listener-config>
 
   <http:request-config name="card-processor" responseTimeout="${processor.timeout.millis}" doc:name="Card processor">
     <http:request-connection host="${processor.host}" port="${processor.port}"/>
   </http:request-config>
+  <!-- The payments store: H2 in memory, its table created by the first connection, emptied when the application stops. -->
+  <db:config name="payments-db" doc:name="Payments database">
+    <db:generic-connection driverClassName="org.h2.Driver" user="sa"
+      url="jdbc:h2:mem:payments;DB_CLOSE_DELAY=-1;INIT=CREATE TABLE IF NOT EXISTS payments (order_id VARCHAR(64) PRIMARY KEY, amount DECIMAL(12,2), currency CHAR(3), status VARCHAR(16))"/>
+  </db:config>
+  <!-- An ActiveMQ broker inside the application, without persistence: what waits is lost on a restart. -->
+  <jms:config name="settlement-queue" doc:name="Settlement broker">
+    <jms:active-mq-connection>
+      <jms:factory-configuration brokerUrl="vm://payments?broker.persistent=false&amp;broker.useJmx=false"/>
+    </jms:active-mq-connection>
+  </jms:config>
+  <!-- The simulated bank is a flow of this application (bank-mock.xml), on the partners' listener. -->
+  <wsc:config name="bank" doc:name="Bank transfers service">
+    <wsc:connection wsdlLocation="wsdl/bank.wsdl" service="TransferService" port="TransferPort"
+      address="http://${processor.host}:${processor.port}/bank/transfers"/>
+  </wsc:config>
+  <file:config name="reconciliations" doc:name="Reconciliation files">
+    <file:connection workingDir="${reconciliations.dir}"/>
+  </file:config>
 </mule>

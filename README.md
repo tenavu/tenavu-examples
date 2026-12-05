@@ -3,6 +3,9 @@
 Mule 4 applications that try the [tenavu](https://github.com/tenavu) connectors end to end. Today
 there is one, [`payments-app`](payments-app), which exercises
 [`tenavu-logger`](https://github.com/tenavu/tenavu-logger) with card payments and bank transfers.
+It calls, each inside `log-request`, an HTTP card processor, an H2 database, an ActiveMQ queue, a
+SOAP bank and a folder of files, all inside the application, so that each connector's own fields
+show in the events.
 
 **All data is fictitious.** `4111111111111111` is a published test card number.
 
@@ -78,12 +81,16 @@ Each event is one JSON object after `tenavu.logger: ` (see [Reading an event](#r
 
 | Request | Status | What to look for in the events |
 |---|---|---|
-| `payments/approved` | 201 | `server.start`, `client.start`, `client.end`, `internal`, `server.end`, each with its `tenavu.process.stage`; method, route and `tenavu.client.id` (the `client_id` header) on the start; status 201, duration and outcome `success` on the end; `server.service.name` `card-processor` on the call; card `************1111`; no CVV and no `Authorization`; holder, e-mail, phone and postcode `[REDACTED]`; `customerReference` as `hmac:…` |
-| `payments/declined` | 402 | `client.end` and `error` with `error.type` `HTTP:FORBIDDEN`; `server.end` with status 402 and outcome `declined` |
-| `payments/processor-error` | 502 | `error.type` `HTTP:INTERNAL_SERVER_ERROR`; `server.end` with status 502 and outcome `failure`, computed by the connector from the status |
-| `payments/processor-timeout` | 504 | `error.type` `HTTP:TIMEOUT`, `tenavu.duration_ms` about 2000 on `client.end`; `server.end` 504, `failure`. The runtime also logs its own HTTP error and a `Broken pipe` warning |
-| `transfers/bank-transfer` | 202 | sort code, account number, NINO and IBAN `[REDACTED]`, also inside the free text |
-| `transfers/reconciliation-csv` | 202 | `tenavu.content` is `[REDACTED]`: CSV is not read |
+| `payments/approved` | 201 | `server.start`; the insert (`db.operation.name` `insert`, `tenavu.db.affected_rows` 1); the card call (`server.service.name` `card-processor`, `http.response.status_code` 200); `internal`; the update (`affected_rows` 1); `producer.send` with `messaging.system.name` `jms`; `server.end`; each with its `tenavu.process.stage`. Method, route and `tenavu.client.id` (the `client_id` header) on the start; status 201, duration and outcome `success` on the end; card `************1111`; no CVV and no `Authorization`; holder, e-mail, phone and postcode `[REDACTED]`; `customerReference` as `hmac:…`; never the SQL statement |
+| `payments/declined` | 402 | `client.end` of the card call with `error.type` `HTTP:FORBIDDEN` and `http.response.status_code` 403, `error` with the same type; `server.end` with status 402 and outcome `declined` |
+| `payments/processor-error` | 502 | `error.type` `HTTP:INTERNAL_SERVER_ERROR` and status 500 on the card call; `server.end` with status 502 and outcome `failure`, computed by the connector from the status |
+| `payments/processor-timeout` | 504 | `error.type` `HTTP:TIMEOUT`, no status (no response came) and `tenavu.duration_ms` about 2000 on `client.end`; `server.end` 504, `failure`. The runtime also logs its own HTTP error and a `Broken pipe` warning |
+| `payments/duplicate` | 409 | the last order id again: the insert is refused before the card is called (any order id seen before is refused, also one declined or failed), `client.end` with `error.type` `DB:QUERY_EXECUTION`, `db.response.status_code` `23505` (the SQLSTATE) and `tenavu.db.vendor_code`; no `exception.message` on `error`, which would repeat the row; `server.end` 409, `rejected` |
+| `settlements/settle` | 200 or 204 | takes the oldest approved payment off the queue: `client.end` of `jms:consume` with `messaging.destination.name`, `messaging.message.id`, `tenavu.messaging.redelivered` and `tenavu.messaging.delivery_count`. 204 when the queue is empty: `error.type` `JMS:TIMEOUT` and nothing of a message |
+| `transfers/bank-transfer` | 202 | sort code, account number, NINO and IBAN `[REDACTED]`, also inside the free text; the SOAP call with `rpc.system.name` `soap` and the transport's status 200 |
+| `transfers/rejected-transfer` | 422 | a SOAP fault: `error.type` `WSC:SOAP_FAULT` and `rpc.status_code` `Client`; never the fault's reason or detail, which name the account; no `exception.message` on `error` |
+| `transfers/reconciliation-csv` | 202 | `tenavu.content` is `[REDACTED]`: CSV is not read. The file is kept with `file:write`, whose `client.end` reads nothing after the call |
+| `transfers/reconciliation-latest` | 200 | `file:read` of that file: `file.size`, never its path or name. 404 when no file was kept yet |
 | `other/large-body` | 202 | `tenavu.truncated` `true`, no content: an event is at most 7168 bytes |
 | `other/secrets` | 202 | `password`, `client_secret` and `api_key` removed |
 | `other/what-can-pass` | 202 | **values that do appear**, three of the documented limits: a secret held as text inside a string, a card number glued to other digits, a field named `newPassword` |
@@ -93,7 +100,8 @@ field names; the connector's
 [README](https://github.com/tenavu/tenavu-logger#what-the-floor-does-not-cover) lists what it does
 not cover.
 
-A payment body that is not valid JSON is answered 400. Its error handler gives the `error` events
+A payment without an order id is answered 400 before anything is kept. A payment body that is not
+valid JSON is answered 400. Its error handler gives the `error` events
 `error="#[null]"`: the connector would write the error's description as `exception.message`, and that
 description quotes the request (in a run, the holder name came through, while the card number was
 masked). The events keep their trace point, `tenavu.process.stage` and message, and have no `error.type`.
@@ -109,8 +117,10 @@ Mule event.
 
 | Flow | Events |
 |---|---|
-| `payments-flow` (HTTP) | `server.start`, then `client.start` and `client.end` around the processor call (`log-request` with `peer="card-processor"`), `internal` once the card is authorised, `server.end`. An error handler writes `error` and `server.end` |
-| `transfers-flow`, `reconciliations-flow` | `server.start`, `server.end` |
+| `payments-flow` (HTTP) | `server.start`; `client.start` and `client.end` around the insert of the pending payment (`peer="payments-db"`) and around the processor call (`peer="card-processor"`); `internal` once the card is authorised; the pair around the update; `producer.send` for the publish to the settlement queue (`peer="settlement"`); `server.end`. An error handler writes `error` and `server.end` |
+| `settlements-flow` (HTTP) | `server.start`, the pair around `jms:consume`, `server.end` with `app.order.id` of the settled payment |
+| `transfers-flow` (HTTP) | `server.start`, the pair around `wsc:consume` of the bank (`peer="bank"`), `server.end`; a fault adds `error` |
+| `reconciliations-flow`, `latest-reconciliation-flow` (HTTP) | `server.start`, the pair around `file:write` or `file:read` (`peer="reconciliations"`), `server.end` |
 | `notes-flow` | `server.start` (INFO, with the content), a second `server.start` at DEBUG that carries the payload, `server.end` |
 
 - The flows set `vars.httpStatus` wherever they choose the HTTP status, and the connector reads it on
@@ -119,14 +129,26 @@ Mule event.
 - Nothing is passed by hand that the connector fills: method, route, client id, status, duration,
   outcome, error type and message, the location of the call and `tenavu.connector`. The logger leaves
   out, with a warning, an attribute it fills itself.
+- `log-request` fills the fields of the connector it wraps by itself, from the call's own result or
+  error ([fields per connector](https://github.com/tenavu/tenavu-logger#fields-per-connector)). The
+  insert, the update, the card call and the SOAP call keep their result in a variable (`target`) and
+  still get their own fields: an operation with a `target` leaves the message as it was, and the
+  connector does not take the previous call's attributes or row count for this one's. Never written: a statement or its values, a database
+  error's message, a fault's reason or detail, a message's user properties, a file's path or name.
+- The broker (ActiveMQ, `vm://` inside the application, nothing kept on disk) and the database (H2
+  in memory) are libraries the runtime shares with the connectors (`sharedLibraries` of the
+  `mule-maven-plugin`). The bank and the card processor are flows of the application on a second
+  port. A restart empties the queue and the table.
 - `tenavu.process.stage` is set on the events of the payments flow. The flow passes `processStage`
-  as `audit-logging-lib` users know it (`PAYMENT_RECEIVED`, `CARD_AUTHORISATION`, `CARD_AUTHORISED`,
-  `PAYMENT_COMPLETED`, `PAYMENT_DECLINED`, `PAYMENT_FAILED`, `PAYMENT_REJECTED`), and the connector
+  as `audit-logging-lib` users know it (`PAYMENT_RECEIVED`, `PAYMENT_PENDING`, `CARD_AUTHORISATION`,
+  `CARD_AUTHORISED`, `PAYMENT_APPROVED`, `SETTLEMENT_QUEUED`, `PAYMENT_COMPLETED`, `PAYMENT_DECLINED`,
+  `PAYMENT_FAILED`, `PAYMENT_REJECTED`), and the connector
   writes it in lowercase snake_case (`payment_received`, `card_authorisation`, ...)
   ([contract](https://github.com/tenavu/tenavu-contract/blob/main/docs/contract.md), section 1
   "Process stage" and section 4).
-- No flow here is started by a file, scheduler or queue; one that is writes `consumer.start` and
-  `consumer.end` instead of `server.start` and `server.end`.
+- No flow here is started by a file, scheduler or queue (the settlement queue is read by
+  `jms:consume` inside an HTTP flow); one that is writes `consumer.start` and `consumer.end` instead
+  of `server.start` and `server.end`.
 
 ## Reading an event
 
@@ -134,7 +156,7 @@ Every event is one line of JSON, so that a program reads it as it is and a perso
 any editor that indents JSON (or pipe the log through `jq`). The `server.end` of `payments/approved`:
 
 ```
-{"timestamp":"2026-12-04T20:56:52.812Z","severity_text":"INFO","severity_number":9,"body":"Payment approved","service.name":"payments-app","service.version":"1.0.0-SNAPSHOT","deployment.environment.name":"local","tenavu.contract.version":"1.0","tenavu.correlation_id":"3b650b50-f025-11f1-b4d8-be98d499427e","tenavu.flow.name":"payments-flow","otel.event.name":"payments.payment_finished","tenavu.trace_point":"server.end","tenavu.process.stage":"payment_completed","http.response.status_code":201,"tenavu.duration_ms":181,"tenavu.media_type":"application/json","app.order.id":"ORDER-1001","tenavu.outcome":"success"}
+{"timestamp":"2026-12-05T10:10:00.957Z","severity_text":"INFO","severity_number":9,"body":"Payment approved","service.name":"payments-app","service.version":"1.0.0-SNAPSHOT","deployment.environment.name":"local","tenavu.contract.version":"1.0","tenavu.correlation_id":"081ab4b0-f094-11f1-a22a-da8cc88204be","tenavu.flow.name":"payments-flow","otel.event.name":"payments.payment_finished","tenavu.trace_point":"server.end","tenavu.process.stage":"payment_completed","http.response.status_code":201,"tenavu.duration_ms":242,"tenavu.media_type":"application/json","app.order.id":"ORDER-1796465400691","tenavu.outcome":"success"}
 ```
 
 The application gave the message, the event name, the trace point, the process stage (passed as
@@ -176,8 +198,9 @@ for Linux on ARM, so use Docker there. Windows has `bin\mule.bat`; it is not tes
 
 The events are on the console and in `logs/`. If the last lines are slow to appear on the console,
 add `wrapper.console.flush=TRUE` to `conf/wrapper.conf`. The application listens on port 8081
-(`-M-Dhttp.port=…` changes it); its simulated card processor listens on 127.0.0.1:8082
-(`-M-Dprocessor.port=…`).
+(`-M-Dhttp.port=…` changes it); its simulated card processor and bank listen on 127.0.0.1:8082
+(`-M-Dprocessor.port=…`). Reconciliation files are kept in `/tmp/reconciliations`
+(`-M-Dreconciliations.dir=…` changes the folder under which `reconciliations/` is made).
 
 ## Use the connector in your application (CE or Enterprise)
 
@@ -251,6 +274,7 @@ Exchange until you delete it there.
 
 | Where | How | Date |
 |---|---|---|
+| Mule CE 4.9.0, Java 17, connector `f893d37` (fields per connector: HTTP, DB on H2, JMS on ActiveMQ, SOAP, File) | MUnit (17 tests), and the collection against the Docker image: 63 events, all valid against the contract's event schema; no statement, fault reason or detail, file path or name in any of them | 2026-12-05 |
 | Mule CE 4.9.0, Java 17, connector `9ea65e9` (one JSON line, the stage normalised) | MUnit (10 tests), and the collection against the Docker image: 30 events, all valid against the contract's event schema, the message of each line one JSON object and nothing after it | 2026-12-05 |
 | Mule CE 4.9.0, Java 17, connector `673314f` | MUnit (10 tests), and the collection against the Docker image: 30 events | 2026-12-04 |
 | CE, `strict` mode with DEBUG payload | the collection against the Docker image, `TENAVU_POLICY_MODE=strict TENAVU_PAYLOAD_ENABLED=true TENAVU_LOG_LEVEL=DEBUG` | 2026-12-04 |
@@ -258,4 +282,5 @@ Exchange until you delete it there.
 
 Not checked: a company policy from a jar here (the connector's own tests cover it on CE), the hash
 key from the Secure Configuration Properties module, other runtimes, more than one replica, and
-CloudHub 2.0 with connector `9ea65e9`.
+CloudHub 2.0 with connector `9ea65e9` or `f893d37`, an SFTP server, and a broker or database outside
+the application.
