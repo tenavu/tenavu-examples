@@ -357,7 +357,7 @@ in Runtime Manager.
 as one JSON line, the scope with this example (21 events of its requests, valid against the event
 schema), and that a `tenavu.logger` with an appender of its own and `additivity="false"` lost every
 event while the root logger's appender kept them all. **Not run there in this change:** the
-current connector (`d9ac8bb`), the categories under `tenavu.logger` (the connector's README lists
+current connector (`b456d98`), the categories under `tenavu.logger` (the connector's README lists
 a level set for a category on CloudHub 2.0 as not verified), the automatic events (a spike ran
 their registration there, not this code), the summary, the business key, and a debug session
 (including a level set for `tenavu.logger.debug` in Runtime Manager). The configuration of this
@@ -375,11 +375,11 @@ Exchange until you delete it there.
 | Mule CE 4.9.0, Java 17, connector `f893d37` (fields per connector: HTTP, DB on H2, JMS on ActiveMQ, SOAP, File) | MUnit (17 tests), and the collection against the Docker image: 63 events, all valid against the contract's event schema; no statement, fault reason or detail, file path or name in any of them | 2026-12-05 |
 | Mule CE 4.9.0, Java 17, connector `9ea65e9` (one JSON line, the stage normalised) | MUnit (10 tests), and the collection against the Docker image: 30 events, all valid against the contract's event schema, the message of each line one JSON object and nothing after it | 2026-12-05 |
 | Mule CE 4.9.0, Java 17, connector `673314f` | MUnit (10 tests), and the collection against the Docker image: 30 events | 2026-12-04 |
-| Mule CE 4.9.0, Java 17, connector `d9ac8bb` (API layer, business key, categories, automatic events, summary, debug session, masking floor) | MUnit (17 tests), and the collection against the Docker image: 87 events, each line valid JSON, 21 started and 21 ended flows, no line at `DEBUG`; again with `TENAVU_DEBUG_CORRELATION_IDS` and `TENAVU_DEBUG_UNTIL` set: 90 lines, the 3 extra ones of the request that carried the correlation id. The events were not checked against the contract's event schema in this run | 2026-12-06 |
+| Mule CE 4.9.0, Java 17, connector `b456d98` (API layer, business key, categories, automatic events, summary, debug session, masking floor) | MUnit (17 tests), and the collection against the Docker image: 86 events, each line valid JSON, no line at `DEBUG`. With connector `d9ac8bb` the same, 87 events, and again with `TENAVU_DEBUG_CORRELATION_IDS` and `TENAVU_DEBUG_UNTIL` set: 90 lines, the 3 extra ones of the request that carried the correlation id (not repeated with `b456d98`). The events were not checked against the contract's event schema in these runs | 2026-12-06 |
 | CE, `strict` mode with DEBUG payload | the collection against the Docker image, `TENAVU_POLICY_MODE=strict TENAVU_PAYLOAD_ENABLED=true TENAVU_LOG_LEVEL=DEBUG` | 2026-12-04 |
 | CloudHub 2.0, Mule 4.9.17 LTS, Java 17, connector `673314f` | the collection: 30 events, all valid against the contract's event schema, masking as in Docker | 2026-12-04 |
 
 Not checked: a company policy from a jar here (the connector's own tests cover it on CE), the hash
 key from the Secure Configuration Properties module, other runtimes, more than one replica, and
-CloudHub 2.0 with connector `9ea65e9`, `f893d37` or `d9ac8bb`, `strict` mode and the DEBUG payload with `d9ac8bb`, a debug session with a business key or a client id, an SFTP server, and a broker or database outside
+CloudHub 2.0 with connector `9ea65e9`, `f893d37`, `d9ac8bb` or `b456d98`, `strict` mode and the DEBUG payload with `b456d98`, a debug session with a business key or a client id, an SFTP server, and a broker or database outside
 the application.
