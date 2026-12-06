@@ -17,7 +17,9 @@ headers {
 
 script:pre-request {
   // A new order id on each run: the app keeps every order id it has seen, and refuses one seen before.
-  bru.setVar("orderId", "ORDER-" + Date.now());
+  // Letters and digits, not 13 digits: a run of digits that passes for a card number is masked, and
+  // the connector then writes no business key at all, since it would be a masked one.
+  bru.setVar("orderId", "ORDER-" + Date.now().toString(36).toUpperCase());
 }
 
 body:json {

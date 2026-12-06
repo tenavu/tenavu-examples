@@ -28,6 +28,8 @@
     is inside log-request, which fills the fields of its connector by itself: db.operation.name and
     tenavu.db.affected_rows, the SQLSTATE and vendor code of a refused insert, the card processor's
     status also when it refuses, messaging.system.name on producer.send. Never the statement.
+    server.end carries tenavu.summary (the stages and calls of the request and the error that ended
+    it) and, when the outcome is not success, tenavu.outcome_category (business or technical).
   -->
   <flow name="payments-flow">
     <http:listener config-ref="api-listener" path="/api/payments" allowedMethods="POST" doc:name="POST /api/payments">
@@ -35,8 +37,15 @@
       <http:error-response statusCode="#[vars.httpStatus default 500]"/>
     </http:listener>
     <set-variable variableName="orderId" value="#[payload.orderId default '']" doc:name="Keep the order id"/>
-    <tenavu-logger:log tracePoint="server.start" message="Payment received" eventName="payments.payment_received"
+    <!--
+      The order id is the business key: every event of this request, and of the card processor it
+      calls, carries tenavu.business.key, so one search finds a payment. It is given once, here, at
+      the start. log-to-target keeps the start event in vars.start, to send its key on below. A
+      request with no order id has no key: null leaves it out without a warning about an empty one.
+    -->
+    <tenavu-logger:log-to-target tracePoint="server.start" message="Payment received" eventName="payments.payment_received"
       processStage="PAYMENT_RECEIVED" content="#[payload]" doc:name="Log the request"
+      businessKey="#[if (isEmpty(vars.orderId)) null else vars.orderId]" target="start"
       attributes="#[{'app.order.id': vars.orderId}]"/>
     <choice doc:name="An order id is required">
       <when expression="#[isEmpty(vars.orderId)]">
@@ -55,20 +64,24 @@
     <tenavu-logger:log-request eventName="payments.card_authorisation" message="Card authorisation" peer="card-processor"
       processStage="CARD_AUTHORISATION" attributes="#[{'http.request.method': 'POST', 'app.order.id': vars.orderId}]"
       target="authorisation" doc:name="Around the processor call">
+      <!-- The connector changes no call: this line sends the key on, and the processor's own events then carry it. -->
       <http:request method="POST" config-ref="card-processor" path="/processor/authorise" doc:name="Call the card processor">
         <http:body>#[output application/json --- {amount: payload.amount, currency: payload.currency, card: payload.card}]</http:body>
+        <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key')]</http:headers>
         <http:query-params>#[{scenario: vars.scenario}]</http:query-params>
       </http:request>
     </tenavu-logger:log-request>
     <tenavu-logger:log tracePoint="internal" message="Card authorised" eventName="payments.card_authorised"
       processStage="CARD_AUTHORISED" content="#[vars.authorisation]" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the authorisation"/>
-    <tenavu-logger:log-request eventName="payments.payment_approved" message="Payment marked approved" peer="payments-db"
-      processStage="PAYMENT_APPROVED" attributes="#[{'app.order.id': vars.orderId}]" target="approved" doc:name="Around the update">
-      <db:update config-ref="payments-db" doc:name="Mark it approved">
-        <db:sql><![CDATA[UPDATE payments SET status = 'APPROVED' WHERE order_id = :orderId]]></db:sql>
-        <db:input-parameters>#[{orderId: vars.orderId}]</db:input-parameters>
-      </db:update>
-    </tenavu-logger:log-request>
+    <!--
+      No log-request here on purpose: with tenavu.trace.calls.enabled the connector writes the start
+      and end of this call itself (peer from tenavu.trace.peers.payments-db), with no event name and
+      no process stage. It still lands in the summary of the end of the flow.
+    -->
+    <db:update config-ref="payments-db" target="approved" doc:name="Mark it approved">
+      <db:sql><![CDATA[UPDATE payments SET status = 'APPROVED' WHERE order_id = :orderId]]></db:sql>
+      <db:input-parameters>#[{orderId: vars.orderId}]</db:input-parameters>
+    </db:update>
     <tenavu-logger:log-request eventName="payments.settlement_queued" message="Payment queued for settlement" peer="settlement"
       processStage="SETTLEMENT_QUEUED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Around the publish">
       <jms:publish config-ref="settlement-queue" destination="${settlement.queue}" doc:name="Queue it for settlement">

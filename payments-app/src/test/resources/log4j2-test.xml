@@ -14,6 +14,8 @@
       <AppenderRef ref="Lines"/>
       <AppenderRef ref="Console"/>
     </Logger>
+    <!-- Where a debug session writes; no session here, so nothing reaches it. -->
+    <Logger name="tenavu.logger.debug" level="DEBUG"/>
     <Root level="WARN">
       <AppenderRef ref="Console"/>
     </Root>
