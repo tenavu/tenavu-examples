@@ -17,7 +17,9 @@ headers {
 
 script:pre-request {
   // A new order id on each run: the app keeps every order id it has seen, and refuses one seen before.
-  bru.setVar("orderId", "ORDER-" + Date.now());
+  // Letters and digits, not 13 digits: a run of digits that passes for a card number is masked, and
+  // the connector then writes no business key at all, since it would be a masked one.
+  bru.setVar("orderId", "ORDER-" + Date.now().toString(36).toUpperCase());
 }
 
 body:json {
@@ -46,12 +48,14 @@ assert {
 }
 
 docs {
-  Ten events: server.start; the insert of the pending payment (client.start, client.end with
+  Twelve events: server.start; the insert of the pending payment (client.start, client.end with
   db.operation.name insert and tenavu.db.affected_rows 1); the card call (client.start, client.end with
-  http.response.status_code 200); internal; the update (affected_rows 1); producer.send with
-  messaging.system.name jms; server.end. processStage is on each (tenavu.process.stage, in lowercase
-  snake_case: payment_received, payment_pending, card_authorisation...). Never the SQL statement.
-  The client_id header becomes tenavu.client.id.
+  http.response.status_code 200) with the simulated processor's own server.start and server.end
+  between them; internal; the update (an automatic pair, no event name and no row count);
+  producer.send with messaging.system.name jms; server.end with tenavu.summary. Each has the order id
+  as tenavu.business.key and tenavu.api.layer process; processStage is on the hand-written ones
+  (tenavu.process.stage, lowercase snake_case: payment_received, payment_pending...). Never the SQL
+  statement. The client_id header becomes tenavu.client.id.
   Expect: card number ************1111, no cvv, no Authorization header,
   holderName, email, phone and postcode [REDACTED], customerReference hmac:...
   Test data only: 4111111111111111 is a published test card number.

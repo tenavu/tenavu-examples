@@ -1,0 +1,54 @@
+meta {
+  name: Approved payment, debug session
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/payments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer synthetic-token-123456789
+  client_id: synthetic-client-1
+  x-correlation-id: debug-session-demo
+}
+
+script:pre-request {
+  bru.setVar("orderId", "ORDER-" + Date.now().toString(36).toUpperCase());
+}
+
+body:json {
+  {
+    "orderId": "{{orderId}}",
+    "amount": 25.5,
+    "currency": "GBP",
+    "simulate": "approved",
+    "customerReference": "CUST-SYNTHETIC-77",
+    "card": {
+      "number": "4111111111111111",
+      "expiry": "12/30",
+      "cvv": "987",
+      "holderName": "Jane Example"
+    },
+    "customer": {
+      "email": "jane.example@example.com",
+      "phone": "+447700900123",
+      "postcode": "ZZ1 1ZZ"
+    }
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  The same payment as "Approved payment", with the correlation id fixed to debug-session-demo. Start
+  the application with TENAVU_DEBUG_CORRELATION_IDS=debug-session-demo and TENAVU_DEBUG_UNTIL set to
+  a time within 24 hours (see the README) and each event of this request is followed by an extra line
+  at DEBUG on tenavu.logger.debug, with tenavu.debug_session true and the request headers listed in
+  tenavu.log.headers. Without them this request behaves as the first one.
+}

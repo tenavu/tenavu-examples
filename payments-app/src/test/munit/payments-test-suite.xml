@@ -35,7 +35,7 @@
     <set-variable variableName="lines" value="#[output application/java --- (vars.lines as String splitBy '\n') filter ($ contains vars.marker)]"/>
     <set-variable variableName="events" value="#[output application/java --- vars.lines map read($, 'application/json')]"/>
     <set-variable variableName="text" value="#[output application/java --- vars.lines joinBy '\n']"/>
-    <set-variable variableName="byName" value="#[output application/java --- vars.events groupBy $.'otel.event.name']"/>
+    <set-variable variableName="byName" value="#[output application/java --- vars.events groupBy ($.'otel.event.name' default '')]"/>
   </sub-flow>
 
   <!-- Takes every payment off the settlement queue: other tests put approved payments on it. -->
@@ -84,7 +84,7 @@
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(201)]"/>
       <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']"
-        is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'client.start', 'client.end', 'internal',
+        is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'client.start', 'server.start', 'server.end', 'client.end', 'internal',
           'client.start', 'client.end', 'producer.send', 'server.end'])]"/>
       <munit-tools:assert-that doc:name="The connector filled the request"
         expression="#[[vars.events[0].'http.request.method', vars.events[0].'http.route', vars.events[0].'tenavu.client.id']]"
@@ -98,17 +98,28 @@
       <munit-tools:assert-that doc:name="The insert: its operation and the rows it changed, from the call's own result"
         expression="#[do { var c = vars.byName.'payments.payment_stored' --- [c[0].'tenavu.connector', c[0].'db.operation.name', c[1].'tenavu.db.affected_rows'] }]"
         is="#[MunitTools::equalTo(['db', 'insert', 1])]"/>
-      <munit-tools:assert-that doc:name="The update"
-        expression="#[do { var c = vars.byName.'payments.payment_approved' --- [c[1].'db.operation.name', c[1].'tenavu.db.affected_rows'] }]"
-        is="#[MunitTools::equalTo(['update', 1])]"/>
+      <munit-tools:assert-that doc:name="The update has no log-request: the connector wrote its pair, with no event name and no stage (and no row count: it has a target)"
+        expression="#[do { var c = vars.events filter ($.'tenavu.connector' == 'db' and $.'otel.event.name' == null) --- [c.'tenavu.trace_point', c.'db.operation.name', c.'server.service.name', c map ($.'tenavu.db.affected_rows' != null)] }]"
+        is="#[MunitTools::equalTo([['client.start', 'client.end'], ['update', 'update'], ['payments-db', 'payments-db'], [false, false]])]"/>
+      <munit-tools:assert-that doc:name="The card processor's own flow wrote its start and end, which the flow does not log, and has the key it was sent"
+        expression="#[do { var c = vars.events filter ($.'tenavu.flow.name' == 'card-processor-mock-flow') --- [c.'tenavu.trace_point', c.'tenavu.business.key', c.'tenavu.outcome'] }]"
+        is="#[MunitTools::equalTo([['server.start', 'server.end'], ['ORDER-APPROVED', 'ORDER-APPROVED'], ['success']])]"/>
+      <munit-tools:assert-that doc:name="Every event of the payment holds the order id as its business key and the layer"
+        expression="#[[vars.events.'tenavu.business.key' distinctBy $, vars.events.'tenavu.api.layer' distinctBy $]]"
+        is="#[MunitTools::equalTo([['ORDER-APPROVED'], ['process']])]"/>
+      <munit-tools:assert-that doc:name="The summary on the end: the stages of the request and its four calls in order, no error"
+        expression="#[do { var s = vars.events[-1].'tenavu.summary' --- [s.stages, s.calls.'tenavu.connector', s.calls.'server.service.name', s.error] }]"
+        is="#[MunitTools::equalTo([['payment_received', 'payment_pending', 'card_authorisation', 'card_authorised', 'settlement_queued'],
+          ['db', 'http', 'db', 'jms'], ['payments-db', 'card-processor', 'payments-db', 'settlement'], null])]"/>
+      <munit-tools:assert-that doc:name="A success has no outcome category" expression="#[vars.events[-1].'tenavu.outcome_category']" is="#[MunitTools::nullValue()]"/>
       <munit-tools:assert-that doc:name="The publish: one producer.send, with the system and nothing of the message"
         expression="#[do { var c = vars.byName.'payments.settlement_queued' --- [sizeOf(c), c[0].'messaging.system.name', c[0].'messaging.destination.name', c[0].'messaging.message.id'] }]"
         is="#[MunitTools::equalTo([1, 'jms', null, null])]"/>
       <munit-tools:assert-that doc:name="No statement is written" expression="#[['INSERT INTO', 'UPDATE payments', 'order_id'] filter (vars.text contains $)]"
         is="#[MunitTools::equalTo([])]"/>
-      <munit-tools:assert-that doc:name="processStage of each event, normalised by the connector" expression="#[vars.events.'tenavu.process.stage']"
+      <munit-tools:assert-that doc:name="processStage of each event that has one, normalised by the connector; the automatic events have none" expression="#[vars.events.'tenavu.process.stage']"
         is="#[MunitTools::equalTo(['payment_received', 'payment_pending', 'payment_pending', 'card_authorisation', 'card_authorisation', 'card_authorised',
-          'payment_approved', 'payment_approved', 'settlement_queued', 'payment_completed'])]"/>
+          'settlement_queued', 'payment_completed'])]"/>
       <flow-ref name="assert-nothing-sensitive"/>
       <munit-tools:assert-that doc:name="Last four digits of the card" expression="#[vars.events[0].'tenavu.content'.card.number]"
         is="#[MunitTools::equalTo('************1111')]"/>
@@ -143,12 +154,15 @@
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(402)]"/>
       <munit-tools:assert-that expression="#[vars.events.'tenavu.trace_point']"
-        is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'client.start', 'client.end', 'error', 'server.end'])]"/>
+        is="#[MunitTools::equalTo(['server.start', 'client.start', 'client.end', 'client.start', 'server.start', 'server.end', 'client.end', 'error', 'server.end'])]"/>
       <munit-tools:assert-that expression="#[[vars.byName.'payments.card_authorisation'[1].'error.type', vars.events[-2].'error.type']]" is="#[MunitTools::equalTo(['HTTP:FORBIDDEN', 'HTTP:FORBIDDEN'])]"/>
       <munit-tools:assert-that doc:name="The status the processor refused with" expression="#[vars.byName.'payments.card_authorisation'[1].'http.response.status_code']"
         is="#[MunitTools::equalTo(403)]"/>
       <munit-tools:assert-that doc:name="The answer the caller saw" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome', vars.events[-1].'tenavu.process.stage']]"
         is="#[MunitTools::equalTo([402, 'declined', 'payment_declined'])]"/>
+      <munit-tools:assert-that doc:name="A declined card is the business's to act on, and the summary says which call refused"
+        expression="#[do { var e = vars.events[-1] --- [e.'tenavu.outcome_category', e.'tenavu.summary'.error.'error.type', e.'tenavu.summary'.calls[-1].'http.response.status_code'] }]"
+        is="#[MunitTools::equalTo(['business', 'HTTP:FORBIDDEN', 403])]"/>
       <flow-ref name="assert-nothing-sensitive"/>
     </munit:validation>
   </munit:test>
@@ -171,6 +185,7 @@
         is="#[MunitTools::equalTo(['HTTP:INTERNAL_SERVER_ERROR', 500])]"/>
       <munit-tools:assert-that doc:name="Status and the outcome the connector computed" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome']]"
         is="#[MunitTools::equalTo([502, 'failure'])]"/>
+      <munit-tools:assert-that doc:name="A failed processor is technical" expression="#[vars.events[-1].'tenavu.outcome_category']" is="#[MunitTools::equalTo('technical')]"/>
       <flow-ref name="assert-nothing-sensitive"/>
     </munit:validation>
   </munit:test>
@@ -343,7 +358,7 @@
     </munit:validation>
   </munit:test>
 
-  <munit:test name="documented-limits-do-pass" description="Three of the limits the connector documents: a change in them shows here">
+  <munit:test name="documented-limits-do-pass" description="Two of the limits the connector documents still pass; a secret held as text in a string no longer does">
     <munit:enable-flow-sources>
       <munit:enable-flow-source value="notes-flow"/>
     </munit:enable-flow-sources>
@@ -356,7 +371,10 @@
     </munit:execution>
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(202)]"/>
-      <munit-tools:assert-that expression="#[['client_secret=synthetic-visible', '41111111111111111230', 'synthetic-visible-password'] filter (vars.text contains $)]" is="#[MunitTools::equalTo(['client_secret=synthetic-visible', '41111111111111111230', 'synthetic-visible-password'])]"/>
+      <munit-tools:assert-that doc:name="Still visible: a card glued to other digits, a field whose name only contains a floor name"
+        expression="#[['41111111111111111230', 'synthetic-visible-password'] filter (vars.text contains $)]" is="#[MunitTools::equalTo(['41111111111111111230', 'synthetic-visible-password'])]"/>
+      <munit-tools:assert-that doc:name="No longer visible: the floor finds client_secret=... inside a string and replaces the name and its value"
+        expression="#[['client_secret', 'synthetic-visible '] filter (vars.text contains $)]" is="#[MunitTools::equalTo([])]"/>
     </munit:validation>
   </munit:test>
 
@@ -491,11 +509,13 @@
       <flow-ref name="read-lines"/>
       <set-variable variableName="marker" value="#[vars.events[-1].'tenavu.correlation_id']" doc:name="Every event of that request"/>
       <flow-ref name="read-lines"/>
+      <set-variable variableName="events" value="#[vars.events filter ($.'tenavu.flow.name' == 'payments-flow')]" doc:name="Not the test's own calls, which the connector traces too"/>
     </munit:execution>
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(400)]"/>
       <munit-tools:assert-that doc:name="Nothing kept, nothing charged" expression="#[vars.events.'tenavu.trace_point']"
         is="#[MunitTools::equalTo(['server.start', 'error', 'server.end'])]"/>
+      <munit-tools:assert-that doc:name="No order id, no business key" expression="#[isEmpty(vars.events.'tenavu.business.key')]" is="#[MunitTools::equalTo(true)]"/>
     </munit:validation>
   </munit:test>
 

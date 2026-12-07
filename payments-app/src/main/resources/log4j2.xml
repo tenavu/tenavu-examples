@@ -4,9 +4,16 @@
   after "tenavu.logger: ". Their level is INFO; set the property tenavu.log.level=DEBUG to see
   DEBUG events.
 
-  Keep the events going to the root logger, as here. On CloudHub 2.0 (Mule 4.9.17), giving the
-  AsyncLogger tenavu.logger its own console appender with additivity="false" lost every event,
-  without any error; without both, as here, they all arrived. Nothing else was tried.
+  Each event goes to a child of tenavu.logger (tenavu.logger.server, .client.http, .error...), so
+  the level of tenavu.logger sets them all and a child can have its own. Such a line sets one level
+  and nothing else: no appender and no additivity="false", on tenavu.logger or on any child. On
+  CloudHub 2.0 (Mule 4.9.17, before the categories existed), giving tenavu.logger its own console
+  appender with additivity="false" lost every event, without any error; without both, as here, they
+  all arrived. The connector's README says the same of a child; nothing else was tried.
+
+  tenavu.logger.debug is where a debug session writes its extra lines, and only at DEBUG. It stays at
+  DEBUG here because, with no session, nothing is written there; with one, the session needs it. The
+  level of tenavu.logger (INFO) does not reach it: a child with its own level wins.
 -->
 <Configuration>
   <Appenders>
@@ -16,6 +23,7 @@
   </Appenders>
   <Loggers>
     <AsyncLogger name="tenavu.logger" level="${sys:tenavu.log.level:-INFO}"/>
+    <AsyncLogger name="tenavu.logger.debug" level="DEBUG"/>
     <AsyncRoot level="INFO">
       <AppenderRef ref="Console"/>
     </AsyncRoot>

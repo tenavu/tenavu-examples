@@ -24,8 +24,9 @@
       <http:error-response statusCode="#[vars.httpStatus default 500]"/>
     </http:listener>
     <set-variable variableName="transferId" value="#[payload.transferId default '']" doc:name="Keep the transfer id"/>
+    <!-- The transfer id is the business key. The SOAP call carries nothing on: the connector sends no key over WSC. -->
     <tenavu-logger:log message="#['Transfer requested: ' ++ (payload.reference default '')]" eventName="banking.transfer_requested"
-      tracePoint="server.start" content="#[payload]" attributes="#[{'app.transfer.id': vars.transferId}]" doc:name="Log the transfer"/>
+      tracePoint="server.start" content="#[payload]" businessKey="#[if (isEmpty(vars.transferId)) null else vars.transferId]" attributes="#[{'app.transfer.id': vars.transferId}]" doc:name="Log the transfer"/>
     <tenavu-logger:log-request eventName="banking.transfer_submitted" message="Transfer sent to the bank" peer="bank"
       processStage="TRANSFER_SUBMITTED" attributes="#[{'app.transfer.id': vars.transferId}]" target="bankAnswer" doc:name="Around the SOAP call">
       <wsc:consume config-ref="bank" operation="SubmitTransfer" doc:name="Submit the transfer">
