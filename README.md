@@ -23,17 +23,16 @@ and runs on Mule CE; the same application also runs on the Enterprise runtime
 
 ## Build
 
-The connector is not published yet, so build it first, at the commit in `connector.ref`:
-
-```bash
-sh scripts/install-connector.sh
-```
+The connector has no release yet: Maven downloads its SNAPSHOT from the Central Portal.
 
 ```bash
 mvn -f payments-app/pom.xml clean verify
 ```
 
-The second command runs the MUnit tests on Mule CE and writes
+To build against the commit in `connector.ref` instead, as CI does, run
+`sh scripts/install-connector.sh` first.
+
+The command runs the MUnit tests on Mule CE and writes
 `payments-app/target/payments-app-1.0.0-SNAPSHOT-mule-application.jar`. Run `mvn` from the
 repository's root: `.mvn/maven.config` makes Maven ignore your own settings and use a local
 repository of its own (`.build/m2`), so nothing private or already cached on your machine is used.
@@ -286,15 +285,19 @@ add `wrapper.console.flush=TRUE` to `conf/wrapper.conf`. The application listens
 
 ## Use the connector in your application (CE or Enterprise)
 
-The connector declares the product `MULE`, so it deploys on both runtimes. Until it is published,
-install it into your own Maven repository:
+The connector declares the product `MULE`, so it deploys on both runtimes. Until its first release,
+add the Central Portal's snapshot repository:
 
-```bash
-EXAMPLES_REPO="$HOME/.m2/repository" sh scripts/install-connector.sh
+```xml
+<repository>
+  <id>central-snapshots</id>
+  <url>https://central.sonatype.com/repository/maven-snapshots/</url>
+  <releases><enabled>false</enabled></releases>
+  <snapshots><enabled>true</enabled></snapshots>
+</repository>
 ```
 
-Without `EXAMPLES_REPO` the script installs into this repository's `.build/m2`, which only the
-example's build reads. Then add:
+and the dependency:
 
 ```xml
 <dependency>
@@ -349,8 +352,7 @@ and a Maven settings file **outside this repository** with its credential:
 </settings>
 ```
 
-`ANYPOINT_CLIENT_ID_AND_SECRET` is `<client id>~?~<client secret>`. Then, after
-`scripts/install-connector.sh`:
+`ANYPOINT_CLIENT_ID_AND_SECRET` is `<client id>~?~<client secret>`. Then:
 
 ```bash
 ANYPOINT_ORG_ID=<business group id> MAVEN_SETTINGS=<your settings file> CLOUDHUB_ENVIRONMENT=<environment> sh scripts/deploy-cloudhub.sh
