@@ -5,3 +5,4 @@ target/
 .project
 exchange-docs/
 .settings/
+payments-app/.mule/
