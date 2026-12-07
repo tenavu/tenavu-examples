@@ -32,7 +32,7 @@
     <mule-jms-connector.version>1.10.3</mule-jms-connector.version>
     <mule-wsc-connector.version>2.1.4</mule-wsc-connector.version>
     <h2.version>2.2.224</h2.version>
-    <activemq.version>5.16.8</activemq.version>
+    <activemq.version>5.19.8</activemq.version>
     <tenavu.logger.lines>${project.build.directory}/tenavu-logger-lines.log</tenavu.logger.lines>
   </properties>
 
