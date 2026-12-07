@@ -40,10 +40,10 @@
     <!--
       The order id is the business key: every event of this request, and of the card processor it
       calls, carries tenavu.business.key, so one search finds a payment. It is given once, here, at
-      the start. log-to-target keeps the start event in vars.start, to send its key on below. A
+      the start. log-json keeps the start event in vars.start, to send its key on below. A
       request with no order id has no key: null leaves it out without a warning about an empty one.
     -->
-    <tenavu-logger:log-to-target tracePoint="server.start" message="Payment received" eventName="payments.payment_received"
+    <tenavu-logger:log-json tracePoint="server.start" message="Payment received" eventName="payments.payment_received"
       processStage="PAYMENT_RECEIVED" content="#[payload]" doc:name="Log the request"
       businessKey="#[if (isEmpty(vars.orderId)) null else vars.orderId]" target="start"
       attributes="#[{'app.order.id': vars.orderId}]"/>

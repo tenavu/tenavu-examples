@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   The payments example. Mule CE only: public repositories, no credential, no enterprise artifact.
-  The connector is not published yet: scripts/install-connector.sh builds it first.
+  The connector is a SNAPSHOT on the Central Portal until its first release.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -278,6 +278,17 @@
       <url>https://repository.mulesoft.org/releases/</url>
       <snapshots>
         <enabled>false</enabled>
+      </snapshots>
+    </repository>
+    <!-- tenavu-logger's SNAPSHOT; remove with its first release. -->
+    <repository>
+      <id>central-snapshots</id>
+      <url>https://central.sonatype.com/repository/maven-snapshots/</url>
+      <releases>
+        <enabled>false</enabled>
+      </releases>
+      <snapshots>
+        <enabled>true</enabled>
       </snapshots>
     </repository>
   </repositories>

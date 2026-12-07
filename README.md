@@ -23,17 +23,16 @@ and runs on Mule CE; the same application also runs on the Enterprise runtime
 
 ## Build
 
-The connector is not published yet, so build it first, at the commit in `connector.ref`:
-
-```bash
-sh scripts/install-connector.sh
-```
+The connector has no release yet: Maven downloads its SNAPSHOT from the Central Portal.
 
 ```bash
 mvn -f payments-app/pom.xml clean verify
 ```
 
-The second command runs the MUnit tests on Mule CE and writes
+To build against the commit in `connector.ref` instead, as CI does, run
+`sh scripts/install-connector.sh` first.
+
+The command runs the MUnit tests on Mule CE and writes
 `payments-app/target/payments-app-1.0.0-SNAPSHOT-mule-application.jar`. Run `mvn` from the
 repository's root: `.mvn/maven.config` makes Maven ignore your own settings and use a local
 repository of its own (`.build/m2`), so nothing private or already cached on your machine is used.
@@ -175,10 +174,13 @@ connector's.
 
 - **API layer.** `tenavu.api.layer=process` in `app.properties`: every event carries it. A value
   other than `experience`, `process` or `system` fails the deployment.
+- **The global element.** `Tenavu_Logger_Config` in `global.xml` holds the environment, the version,
+  the layer and the payload and summary switches of every event, each read from its property. The
+  other settings (automatic events, debug session, policy) stay properties.
 - **Business key.** `payments-flow` gives the order id, and `transfers-flow` the transfer id, once, on
   `server.start` (`businessKey=`). From there every event of the request holds `tenavu.business.key`,
   also those of the calls, of the error handlers and of the automatic events. The payment keeps its
-  start event in a variable (`log-to-target` with a `target`) and sends the key on to the card
+  start event in a variable (`log-json` with a `target`) and sends the key on to the card
   processor with `TenavuLogger::businessHeaders(...)` in the request headers; the processor's flow,
   in the same application, adopts it on its own `server.start`. A request without an order id has no
   key.
@@ -283,15 +285,19 @@ add `wrapper.console.flush=TRUE` to `conf/wrapper.conf`. The application listens
 
 ## Use the connector in your application (CE or Enterprise)
 
-The connector declares the product `MULE`, so it deploys on both runtimes. Until it is published,
-install it into your own Maven repository:
+The connector declares the product `MULE`, so it deploys on both runtimes. Until its first release,
+add the Central Portal's snapshot repository:
 
-```bash
-EXAMPLES_REPO="$HOME/.m2/repository" sh scripts/install-connector.sh
+```xml
+<repository>
+  <id>central-snapshots</id>
+  <url>https://central.sonatype.com/repository/maven-snapshots/</url>
+  <releases><enabled>false</enabled></releases>
+  <snapshots><enabled>true</enabled></snapshots>
+</repository>
 ```
 
-Without `EXAMPLES_REPO` the script installs into this repository's `.build/m2`, which only the
-example's build reads. Then add:
+and the dependency:
 
 ```xml
 <dependency>
@@ -302,7 +308,17 @@ example's build reads. Then add:
 </dependency>
 ```
 
-and set the property `tenavu.environment.name`, without which the deployment fails. On the
+and give the environment, without which no event is written: the property `tenavu.environment.name`,
+or the global element of the connector, which this example uses
+([`global.xml`](payments-app/src/main/mule/global.xml)):
+
+```xml
+<tenavu-logger:config name="Tenavu_Logger_Config" environmentName="${tenavu.environment.name}"/>
+```
+
+The element also takes `serviceVersion`, `apiLayer`, `payloadEnabled` and `summaryEnabled`; the
+example sets those too, each from its property in `app.properties`, so a variable of `docker/start.sh`
+still wins. The element is optional: the properties alone do the same. On the
 Enterprise runtime there is nothing else to change:
 
 - Keep your own settings and repositories; this repository's `.mvn/` is only for its own build.
@@ -336,8 +352,7 @@ and a Maven settings file **outside this repository** with its credential:
 </settings>
 ```
 
-`ANYPOINT_CLIENT_ID_AND_SECRET` is `<client id>~?~<client secret>`. Then, after
-`scripts/install-connector.sh`:
+`ANYPOINT_CLIENT_ID_AND_SECRET` is `<client id>~?~<client secret>`. Then:
 
 ```bash
 ANYPOINT_ORG_ID=<business group id> MAVEN_SETTINGS=<your settings file> CLOUDHUB_ENVIRONMENT=<environment> sh scripts/deploy-cloudhub.sh
@@ -357,7 +372,7 @@ in Runtime Manager.
 as one JSON line, the scope with this example (21 events of its requests, valid against the event
 schema), and that a `tenavu.logger` with an appender of its own and `additivity="false"` lost every
 event while the root logger's appender kept them all. **Not run there in this change:** the
-current connector (`b456d98`), the categories under `tenavu.logger` (the connector's README lists
+current connector (`8a8d57b`), the categories under `tenavu.logger` (the connector's README lists
 a level set for a category on CloudHub 2.0 as not verified), the automatic events (a spike ran
 their registration there, not this code), the summary, the business key, and a debug session
 (including a level set for `tenavu.logger.debug` in Runtime Manager). The configuration of this
@@ -375,11 +390,15 @@ Exchange until you delete it there.
 | Mule CE 4.9.0, Java 17, connector `f893d37` (fields per connector: HTTP, DB on H2, JMS on ActiveMQ, SOAP, File) | MUnit (17 tests), and the collection against the Docker image: 63 events, all valid against the contract's event schema; no statement, fault reason or detail, file path or name in any of them | 2026-12-05 |
 | Mule CE 4.9.0, Java 17, connector `9ea65e9` (one JSON line, the stage normalised) | MUnit (10 tests), and the collection against the Docker image: 30 events, all valid against the contract's event schema, the message of each line one JSON object and nothing after it | 2026-12-05 |
 | Mule CE 4.9.0, Java 17, connector `673314f` | MUnit (10 tests), and the collection against the Docker image: 30 events | 2026-12-04 |
+| Mule CE 4.9.0, Java 17, connector `8a8d57b` (`main`, the squash of that branch, with the same files as `cd595ae`) | MUnit (17 tests), and the collection against the Docker image: 87 events, each line valid JSON; not checked against the contract's event schema, the debug session not repeated | 2026-12-07 |
+| Mule CE 4.9.0, Java 17, connector `cd595ae` (the same branch after its review of the global element) | MUnit (17 tests), and the collection against the Docker image: 87 events, each line valid JSON; the card call's `client.start` has neither `http.request.body.size` nor `tenavu.media_type`; not checked against the contract's event schema, the debug session not repeated | 2026-12-07 |
+| Mule CE 4.9.0, Java 17, connector `bf1e135` (the same branch, with no payload size or media type on `client.start` of a call that builds its own body) | MUnit (17 tests), and the collection against the Docker image: 87 events, each line valid JSON; the card call's `client.start` has neither `http.request.body.size` nor `tenavu.media_type`; not checked against the contract's event schema, the debug session not repeated | 2026-12-07 |
+| Mule CE 4.9.0, Java 17, connector `587823a` (branch `feature/sw-363-implement-ergonomics`: `log-json`, the global element `tenavu-logger:config`) | MUnit (17 tests), and the collection against the Docker image: 87 events, each line valid JSON; not checked against the contract's event schema, the debug session not repeated | 2026-12-07 |
 | Mule CE 4.9.0, Java 17, connector `b456d98` (API layer, business key, categories, automatic events, summary, debug session, masking floor) | MUnit (17 tests), and the collection against the Docker image: 86 events, each line valid JSON, no line at `DEBUG`. With connector `d9ac8bb` the same, 87 events, and again with `TENAVU_DEBUG_CORRELATION_IDS` and `TENAVU_DEBUG_UNTIL` set: 90 lines, the 3 extra ones of the request that carried the correlation id (not repeated with `b456d98`). The events were not checked against the contract's event schema in these runs | 2026-12-06 |
 | CE, `strict` mode with DEBUG payload | the collection against the Docker image, `TENAVU_POLICY_MODE=strict TENAVU_PAYLOAD_ENABLED=true TENAVU_LOG_LEVEL=DEBUG` | 2026-12-04 |
 | CloudHub 2.0, Mule 4.9.17 LTS, Java 17, connector `673314f` | the collection: 30 events, all valid against the contract's event schema, masking as in Docker | 2026-12-04 |
 
 Not checked: a company policy from a jar here (the connector's own tests cover it on CE), the hash
 key from the Secure Configuration Properties module, other runtimes, more than one replica, and
-CloudHub 2.0 with connector `9ea65e9`, `f893d37`, `d9ac8bb` or `b456d98`, `strict` mode and the DEBUG payload with `b456d98`, a debug session with a business key or a client id, an SFTP server, and a broker or database outside
+CloudHub 2.0 with connector `9ea65e9`, `f893d37`, `d9ac8bb`, `b456d98`, `587823a`, `bf1e135`, `cd595ae` or `8a8d57b`, `strict` mode and the DEBUG payload with `8a8d57b`, a debug session with a business key or a client id, an SFTP server, and a broker or database outside
 the application.
