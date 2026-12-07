@@ -25,8 +25,7 @@
     (tenavu.policy.hash_key) is only a property: it is never in the XML.
   -->
   <tenavu-logger:config name="Tenavu_Logger_Config" environmentName="${tenavu.environment.name}"
-    serviceVersion="${tenavu.service.version}" apiLayer="${tenavu.api.layer}"
-    payloadEnabled="${tenavu.payload.enabled}" summaryEnabled="${tenavu.summary.enabled}" doc:name="Tenavu Logger"/>
+    serviceVersion="${tenavu.service.version}" payloadEnabled="${tenavu.payload.enabled}" summaryEnabled="${tenavu.summary.enabled}" doc:name="Tenavu Logger" apiLayer="${tenavu.api.layer}"/>
 
   <http:listener-config name="api-listener" doc:name="API listener">
     <http:listener-connection host="0.0.0.0" port="${http.port}"/>

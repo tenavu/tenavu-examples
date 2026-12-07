@@ -87,7 +87,8 @@ docker compose logs --no-log-prefix payments | grep -E '\] tenavu\.logger[^ :]*:
 ```
 
 Each event is one JSON object after the name of its logger, `tenavu.logger.server: ` or
-`tenavu.logger.client.http: ` (a child of `tenavu.logger` for each kind of event; see
+`tenavu.logger.client.http: ` (a child of `tenavu.logger` for each kind of event, or the
+`loggerCategory` the application gave it: `order.payment`, `card.auth`, `queue.settlement`; see
 [Reading an event](#reading-an-event)). The pattern above matches all of them: the older
 `'] tenavu.logger: '` finds none.
 
@@ -232,7 +233,7 @@ Every event is one line of JSON, so that a program reads it as it is and a perso
 any editor that indents JSON (or pipe the log through `jq`). The `server.end` of `payments/approved`:
 
 ```
-tenavu.logger.server: {"timestamp":"2026-12-06T21:44:18.592Z","severity_text":"INFO","severity_number":9,"body":"Payment approved","service.name":"payments-app","service.version":"1.0.0-SNAPSHOT","deployment.environment.name":"local","tenavu.contract.version":"1.0","tenavu.correlation_id":"305fa1d0-f1be-11f1-b33c-4e6b732ada24","tenavu.api.layer":"process","tenavu.business.key":"ORDER-MXCDCWH3","tenavu.flow.name":"payments-flow","otel.event.name":"payments.payment_finished","tenavu.trace_point":"server.end","tenavu.process.stage":"payment_completed","http.response.status_code":201,"tenavu.duration_ms":281,"tenavu.media_type":"application/json","app.order.id":"ORDER-MXCDCWH3","tenavu.summary":{"stages":["payment_received","payment_pending","card_authorisation","card_authorised","settlement_queued"],"calls":[{"tenavu.connector":"db","server.service.name":"payments-db","tenavu.component.path":"payments-flow/processors/5/processors/0","code.file.path":"payments.xml","code.line.number":59,"tenavu.duration_ms":48},{"tenavu.connector":"http","server.service.name":"card-processor","http.response.status_code":200,"tenavu.component.path":"payments-flow/processors/6/processors/0","code.file.path":"payments.xml","code.line.number":68,"tenavu.duration_ms":81},{"tenavu.connector":"db","server.service.name":"payments-db","tenavu.component.path":"payments-flow/processors/8","code.file.path":"payments.xml","code.line.number":81,"tenavu.duration_ms":9},{"tenavu.connector":"jms","server.service.name":"settlement","tenavu.component.path":"payments-flow/processors/9/processors/0","code.file.path":"payments.xml","code.line.number":87,"tenavu.duration_ms":19}]},"tenavu.outcome":"success"}
+tenavu.logger.order.payment: {"timestamp":"2026-12-06T21:44:18.592Z","severity_text":"INFO","severity_number":9,"body":"Payment approved","service.name":"payments-app","service.version":"1.0.0-SNAPSHOT","deployment.environment.name":"local","tenavu.contract.version":"1.0","tenavu.correlation_id":"305fa1d0-f1be-11f1-b33c-4e6b732ada24","tenavu.api.layer":"process","tenavu.business.key":"ORDER-MXCDCWH3","tenavu.flow.name":"payments-flow","otel.event.name":"payments.payment_finished","tenavu.trace_point":"server.end","tenavu.process.stage":"payment_completed","http.response.status_code":201,"tenavu.duration_ms":281,"tenavu.media_type":"application/json","app.order.id":"ORDER-MXCDCWH3","tenavu.summary":{"stages":["payment_received","payment_pending","card_authorisation","card_authorised","settlement_queued"],"calls":[{"tenavu.connector":"db","server.service.name":"payments-db","tenavu.component.path":"payments-flow/processors/5/processors/0","code.file.path":"payments.xml","code.line.number":59,"tenavu.duration_ms":48},{"tenavu.connector":"http","server.service.name":"card-processor","http.response.status_code":200,"tenavu.component.path":"payments-flow/processors/6/processors/0","code.file.path":"payments.xml","code.line.number":68,"tenavu.duration_ms":81},{"tenavu.connector":"db","server.service.name":"payments-db","tenavu.component.path":"payments-flow/processors/8","code.file.path":"payments.xml","code.line.number":81,"tenavu.duration_ms":9},{"tenavu.connector":"jms","server.service.name":"settlement","tenavu.component.path":"payments-flow/processors/9/processors/0","code.file.path":"payments.xml","code.line.number":87,"tenavu.duration_ms":19}]},"tenavu.outcome":"success"}
 ```
 
 The application gave the message, the event name, the trace point, the process stage (passed as
@@ -241,8 +242,9 @@ connector filled the rest, including the status, the duration since `server.star
 API layer from the property and `tenavu.summary`. In the summary the first call (the insert) and the
 third (the update) are the database; the last is the publish.
 
-The line begins with the logger, here `tenavu.logger.server`; with the pattern of the example's
-`log4j2.xml` the log line is `INFO  <date> [<thread>] tenavu.logger.server: {...}`.
+The line begins with the logger, here `tenavu.logger.order.payment` (the operation's
+`loggerCategory`; without one, the kind of event, as in `tenavu.logger.server`); with the pattern of the example's
+`log4j2.xml` the log line is `INFO  <date> [<thread>] tenavu.logger.order.payment: {...}`.
 
 ## Run it on your own Mule CE
 

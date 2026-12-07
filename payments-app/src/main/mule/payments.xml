@@ -46,7 +46,7 @@
     <tenavu-logger:log-json tracePoint="server.start" message="Payment received" eventName="payments.payment_received"
       processStage="PAYMENT_RECEIVED" content="#[payload]" doc:name="Log the request"
       businessKey="#[if (isEmpty(vars.orderId)) null else vars.orderId]" target="start"
-      attributes="#[{'app.order.id': vars.orderId}]"/>
+      attributes="#[{'app.order.id': vars.orderId}]" loggerCategory="order.payment"/>
     <choice doc:name="An order id is required">
       <when expression="#[isEmpty(vars.orderId)]">
         <raise-error type="APP:INVALID_REQUEST" description="A payment needs an order id"/>
@@ -55,7 +55,7 @@
     <set-variable variableName="scenario" value="#[payload.simulate default 'approved']" doc:name="What the processor should do"/>
     <set-variable variableName="payment" value="#[{orderId: vars.orderId, amount: payload.amount, currency: payload.currency}]" doc:name="What is kept"/>
     <tenavu-logger:log-request eventName="payments.payment_stored" message="Payment kept as pending" peer="payments-db"
-      processStage="PAYMENT_PENDING" attributes="#[{'app.order.id': vars.orderId}]" target="stored" doc:name="Around the insert">
+      processStage="PAYMENT_PENDING" attributes="#[{'app.order.id': vars.orderId}]" target="stored" doc:name="Around the insert" loggerCategory="order.payment">
       <db:insert config-ref="payments-db" doc:name="Keep the payment as pending">
         <db:sql><![CDATA[INSERT INTO payments (order_id, amount, currency, status) VALUES (:orderId, :amount, :currency, 'PENDING')]]></db:sql>
         <db:input-parameters>#[vars.payment]</db:input-parameters>
@@ -72,7 +72,7 @@
       </http:request>
     </tenavu-logger:log-request>
     <tenavu-logger:log tracePoint="internal" message="Card authorised" eventName="payments.card_authorised"
-      processStage="CARD_AUTHORISED" content="#[vars.authorisation]" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the authorisation"/>
+      processStage="CARD_AUTHORISED" content="#[vars.authorisation]" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the authorisation" loggerCategory="card.auth"/>
     <!--
       No log-request here on purpose: with tenavu.trace.calls.enabled the connector writes the start
       and end of this call itself (peer from tenavu.trace.peers.payments-db), with no event name and
@@ -83,7 +83,7 @@
       <db:input-parameters>#[{orderId: vars.orderId}]</db:input-parameters>
     </db:update>
     <tenavu-logger:log-request eventName="payments.settlement_queued" message="Payment queued for settlement" peer="settlement"
-      processStage="SETTLEMENT_QUEUED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Around the publish">
+      processStage="SETTLEMENT_QUEUED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Around the publish" loggerCategory="queue.settlement">
       <jms:publish config-ref="settlement-queue" destination="${settlement.queue}" doc:name="Queue it for settlement">
         <jms:message>
           <jms:body>#[output application/json --- vars.payment]</jms:body>
@@ -93,7 +93,7 @@
     <set-variable variableName="httpStatus" value="#[201]" doc:name="201"/>
     <set-payload value="#[output application/json --- {orderId: vars.orderId, status: 'APPROVED'}]" doc:name="Answer"/>
     <tenavu-logger:log tracePoint="server.end" message="Payment approved" eventName="payments.payment_finished"
-      processStage="PAYMENT_COMPLETED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the answer"/>
+      processStage="PAYMENT_COMPLETED" attributes="#[{'app.order.id': vars.orderId}]" doc:name="Log the answer" loggerCategory="order.payment"/>
     <error-handler>
       <!--
         The order id is already kept (SQLSTATE 23505, a unique key): the card is not called. Any
