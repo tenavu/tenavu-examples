@@ -6,15 +6,27 @@
       xmlns:jms="http://www.mulesoft.org/schema/mule/jms"
       xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc"
       xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
         http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
         http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
         http://www.mulesoft.org/schema/mule/jms http://www.mulesoft.org/schema/mule/jms/current/mule-jms.xsd
         http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd
-        http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd">
+        http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd">
 
   <configuration-properties file="app.properties" doc:name="Application properties"/>
+
+  <!--
+    The settings every event of this application carries, in one place. Each field reads the property of
+    the same meaning from app.properties, so a system property (docker/start.sh) still wins; the element
+    adds nothing the properties did not, and the properties alone would do the same. The key of hash
+    (tenavu.policy.hash_key) is only a property: it is never in the XML.
+  -->
+  <tenavu-logger:config name="Tenavu_Logger_Config" environmentName="${tenavu.environment.name}"
+    serviceVersion="${tenavu.service.version}" apiLayer="${tenavu.api.layer}"
+    payloadEnabled="${tenavu.payload.enabled}" summaryEnabled="${tenavu.summary.enabled}" doc:name="Tenavu Logger"/>
 
   <http:listener-config name="api-listener" doc:name="API listener">
     <http:listener-connection host="0.0.0.0" port="${http.port}"/>
