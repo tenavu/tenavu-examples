@@ -1,0 +1,70 @@
+# Three layers: experience, process and system API, with a queue
+
+`orders-exp-api` (experience, APIkit) calls `orders-prc-api` (process), which calls `orders-sys-api`
+(system) and publishes to an ActiveMQ queue that the process API itself consumes. All three use
+`tenavu-logger`, `tenavu-errors` and `tenavu-audit` together, on Mule CE, from the `1.0.0-SNAPSHOT`
+the three repositories publish to the Central Portal snapshots. The point: **one correlation id
+across the three applications' logs**, and **an error of the system API shown at the experience API**
+through the process API, each layer logging one `error` event for the failure it handled.
+
+All data is fictitious. The "card processor" is a mock inside the system API, on loopback.
+
+| Application | Host port | Role |
+|---|---|---|
+| `orders-exp-api` | 8091 | `/api/*`, APIkit router over `orders-exp-api.raml` |
+| `orders-prc-api` | 8092 | orders, summary (scatter-gather), sync, cancel, queue consumer |
+| `orders-sys-api` | 8093 | payments, records, shipments, sync; the mock backend |
+| `broker` | 8161 (console) | ActiveMQ classic, queue `orders.fulfilment` |
+
+## Run it
+
+```sh
+sh layers/scripts/build.sh                 # Java 17, Maven 3.9; the first build downloads a lot
+cd layers && docker compose up --build -d  # waits for the broker, then the three applications
+sh scripts/scenarios.sh                    # all scenarios, saved in layers/out/<scenario>/
+sh scripts/scenarios.sh 03-not-found       # or some of them
+sh scripts/follow.sh <correlation-id>      # the trail of one id across the three logs
+sh scripts/logs.sh sys -f                  # the events of one application
+sh scripts/save-logs.sh                    # logs/<service>.log, one file per application
+sh scripts/fetch-contract.sh && uv run --with jsonschema python scripts/check.py
+docker compose down
+```
+
+The same requests are in the Bruno collection, `bruno/layers` (environment `layers`).
+
+## What `check.py` checks
+
+For each scenario: the status the client gets, how many `error` events each layer wrote, every event
+valid against `log-event.schema.json` and every error body against `problem.schema.json` (the
+contract commit in `contract.ref`), and no planted secret (key, card number, e-mail) in a response or
+an event, and no stack trace or internal text in a response. The backends plant them on purpose.
+
+## Scenarios
+
+| # | Scenario | Client gets | `error` events |
+|---|---|---|---|
+| 01 | success, with a queue message | 201 | none |
+| 02, 02b | invalid body, unknown route (APIkit) | 400, 404 | exp |
+| 03 | 404 from the backend passed up | 404 | sys, prc, exp |
+| 04 | backend 401 → 500 (audit `denied`) | 502 | sys, prc, exp |
+| 04b | backend 422 | **500 → 502, contract says 422** (gap 1) | sys, prc, exp |
+| 05 | backend timeout | 504 | sys, prc, exp |
+| 06a | scatter-gather, three equal 404s | 404 with `causes` | 3 sys, prc, exp |
+| 06b | scatter-gather, 404 + 500 + success | 502 | 2 sys, prc, exp |
+| 07 | composite 200 with partial failure | 200, `outcome: partial` | sys (hand-built, gap 3) |
+| 08 | the queue consumer fails | 201 (already answered) | sys, prc (consumer) |
+| 09 | the flow's own error handler | **500, contract path gives 409** (gap 1) | prc, exp ×2 (gap 2) |
+
+## Gaps found (reported, not worked around)
+
+1. **A 409 or 422 from below is `MULE:UNKNOWN`** in the HTTP connector's caller, so `tenavu-errors`
+   answers 500 instead of passing the status up (04b, 09). The check lists both as known gaps and
+   fails when one is fixed, so the list stays honest.
+2. With an own handler (09) the experience layer writes two `error` events for one failure.
+3. A 200 with a partial failure (07) has no official way to write its `error` event: the example builds
+   the `problem` by hand in `tenavu-logger:log-json`.
+4. A message that fails in the consumer (08) is acknowledged and not redelivered; no event says that it
+   was lost. Choosing redelivery or a DLQ is the application's, and the connectors have no seam for it.
+5. The connectors pin different commits of `tenavu-contract` (logger `889f81b`, errors `3322a88`,
+   audit `0b762c0`); the events here were validated against `0d22119`.
+6. APIkit needs `mulesoft-public` (`repository.mulesoft.org`, releases only) for one transitive library.

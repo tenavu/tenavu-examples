@@ -7,6 +7,10 @@ It calls, each inside `log-request`, an HTTP card processor, an H2 database, an 
 SOAP bank and a folder of files, all inside the application, so that each connector's own fields
 show in the events.
 
+A second example, [`layers`](layers/README.md), puts `tenavu-logger`, `tenavu-errors` and
+`tenavu-audit` together in three applications (experience, process and system API, with a queue) to
+follow one correlation id and one error across them.
+
 **All data is fictitious.** `4111111111111111` is a published test card number.
 
 **Nothing here needs a Mule Enterprise licence.** The application builds from public repositories

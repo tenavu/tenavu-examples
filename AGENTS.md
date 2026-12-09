@@ -1,7 +1,8 @@
 # tenavu-examples: project context
 
 Example Mule 4 applications that exercise the tenavu connectors before and after their releases.
-One application so far: `payments-app/`.
+`payments-app/` (the logger alone) and `orders-exp-api/`, `orders-prc-api/`, `orders-sys-api/` (the
+three connectors together; see `layers/README.md`).
 
 Stack: Mule 4, Java 17, Maven, MUnit, Docker, GitHub Actions
 Standards: none
@@ -15,8 +16,8 @@ Docs: README.md, AGENTS.md; external: brain vault 10-personal/projects/mulesoft/
 Article: none
 
 - Build: `sh scripts/install-connector.sh`, then `mvn -f payments-app/pom.xml clean verify`
-- Test: the build, then `sh scripts/check-no-ee.sh`; the Bruno collection against a running app
-- Run locally: `docker compose up --build` after the build
+- Test: the build, then `sh scripts/check-no-ee.sh`; the Bruno collection against a running app; for the layers, `sh layers/scripts/fetch-contract.sh` and `uv run --with jsonschema python layers/scripts/check.py` after `scenarios.sh`
+- Run locally: `docker compose up --build` after the build; the three layers: `sh layers/scripts/build.sh`, then `docker compose -f layers/compose.yaml up --build -d` and `sh layers/scripts/scenarios.sh`
 - Deliver and verify: not applicable (nothing is released from here)
 
 ## Rules for this repository

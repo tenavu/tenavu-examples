@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd">
+
+  <configuration-properties file="app.properties" doc:name="Application properties"/>
+
+  <!-- The error handler of tenavu-errors for an application that has tenavu-logger. APIkit's own
+       errors (bad request, not found, ...) have rows in its default table, so the router's generated
+       error handlers are not kept. -->
+  <import file="tenavu/errors-with-logger.xml"/>
+  <configuration defaultErrorHandler-ref="tenavu-errors"/>
+
+  <http:listener-config name="api-listener" doc:name="API listener">
+    <http:listener-connection host="0.0.0.0" port="${http.port}"/>
+  </http:listener-config>
+  <http:request-config name="orders-prc-api" responseTimeout="${prc.timeout.millis}" doc:name="Orders process API">
+    <http:request-connection host="${prc.host}" port="${prc.port}"/>
+  </http:request-config>
+  <apikit:config name="orders-config" api="api/orders-exp-api.raml" outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus" doc:name="APIkit"/>
+</mule>

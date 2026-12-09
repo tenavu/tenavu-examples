@@ -1,0 +1,62 @@
+# The three-layer example: experience -> process -> system, and a queue.
+#   build the three applications first (scripts/build-layers.sh), then: docker compose up --build
+# Ports on the host: experience 8091, process 8092, system 8093, the broker's console 8161.
+x-layer: &layer
+  # The CE 4.9.0 distribution has no native wrapper for Linux on ARM: on Apple Silicon and other
+  # ARM machines this runs as x86-64, emulated, and starts more slowly.
+  platform: linux/amd64
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  environment: &env
+    TENAVU_LOG_LEVEL: ${TENAVU_LOG_LEVEL:-}
+    APP_TENAVU_ENVIRONMENT_NAME: ${TENAVU_ENVIRONMENT_NAME:-local}
+
+services:
+  broker:
+    image: apache/activemq-classic:6.1.6@sha256:29349cf8efda51a02e5436652ea5806b42ae9157ace024db50fba97195d87455
+    ports:
+      - "127.0.0.1:${BROKER_CONSOLE_PORT:-8161}:8161"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/61616'"]
+      interval: 5s
+      retries: 20
+
+  orders-sys-api:
+    <<: *layer
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.layer
+      args: {APP: orders-sys-api}
+    ports:
+      - "127.0.0.1:${SYS_PORT:-8093}:8081"
+    environment:
+      <<: *env
+
+  orders-prc-api:
+    <<: *layer
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.layer
+      args: {APP: orders-prc-api}
+    ports:
+      - "127.0.0.1:${PRC_PORT:-8092}:8081"
+    depends_on:
+      broker: {condition: service_healthy}
+    environment:
+      <<: *env
+      APP_SYS_HOST: orders-sys-api
+      APP_SYS_PORT: "8081"
+      APP_BROKER_URL: tcp://broker:61616
+
+  orders-exp-api:
+    <<: *layer
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.layer
+      args: {APP: orders-exp-api}
+    ports:
+      - "127.0.0.1:${EXP_PORT:-8091}:8081"
+    environment:
+      <<: *env
+      APP_PRC_HOST: orders-prc-api
+      APP_PRC_PORT: "8081"

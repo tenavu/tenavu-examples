@@ -1,3 +1,6 @@
 *
 !docker
 !payments-app/target/payments-app-1.0.0-SNAPSHOT-mule-application.jar
+!orders-exp-api/target/orders-exp-api-1.0.0-SNAPSHOT-mule-application.jar
+!orders-prc-api/target/orders-prc-api-1.0.0-SNAPSHOT-mule-application.jar
+!orders-sys-api/target/orders-sys-api-1.0.0-SNAPSHOT-mule-application.jar

@@ -1,0 +1,36 @@
+meta {
+  name: 01 Success
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: json
+  auth: none
+}
+
+headers {
+  client_id: demo-client
+  x-correlation-id: 01-bruno
+}
+
+body:json {
+  {
+    "orderId": "ORD-10001",
+    "customerId": "CUS-501",
+    "amount": 49.90,
+    "currency": "GBP",
+    "cardToken": "tok_ok",
+    "email": "ada.lovelace@example.com"
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  The happy path: one correlation id through the experience, process and system API and the queue consumer.
+  Follow it: sh layers/scripts/follow.sh 01-bruno
+}

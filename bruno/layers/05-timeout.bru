@@ -1,0 +1,36 @@
+meta {
+  name: 05 Timeout
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: json
+  auth: none
+}
+
+headers {
+  client_id: demo-client
+  x-correlation-id: 05-bruno
+}
+
+body:json {
+  {
+    "orderId": "ORD-10005",
+    "customerId": "CUS-501",
+    "amount": 49.90,
+    "currency": "GBP",
+    "cardToken": "tok_timeout",
+    "email": "ada.lovelace@example.com"
+  }
+}
+
+assert {
+  res.status: eq 504
+}
+
+docs {
+  The backend answers after the 2 s timeout of the system API: 504 up the layers.
+  Follow it: sh layers/scripts/follow.sh 05-bruno
+}

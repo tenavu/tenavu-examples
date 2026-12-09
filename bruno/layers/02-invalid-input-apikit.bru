@@ -1,0 +1,35 @@
+meta {
+  name: 02 Invalid input (APIkit)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: json
+  auth: none
+}
+
+headers {
+  client_id: demo-client
+  x-correlation-id: 02-bruno
+}
+
+body:json {
+  {
+    "orderId": "not-an-order",
+    "customerId": "CUS-501",
+    "amount": -5,
+    "currency": "JPY",
+    "cardToken": "tok_ok"
+  }
+}
+
+assert {
+  res.status: eq 400
+}
+
+docs {
+  APIkit refuses the body; one error event, only in the experience layer.
+  Follow it: sh layers/scripts/follow.sh 02-bruno
+}

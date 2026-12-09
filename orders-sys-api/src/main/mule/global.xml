@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:tenavu-audit="http://tenavu.com/schema/mule/tenavu-audit"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd
+        http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd">
+
+  <configuration-properties file="app.properties" doc:name="Application properties"/>
+
+  <!-- The error handler of tenavu-errors for an application that has tenavu-logger: one problem
+       for the caller and one error event, written by the logger, for each failure. -->
+  <import file="tenavu/errors-with-logger.xml"/>
+  <configuration defaultErrorHandler-ref="tenavu-errors"/>
+
+  <tenavu-audit:config name="audit" doc:name="Tenavu Audit"/>
+
+  <http:listener-config name="api-listener" doc:name="API listener">
+    <http:listener-connection host="0.0.0.0" port="${http.port}"/>
+  </http:listener-config>
+  <http:listener-config name="backend-listener" doc:name="Simulated backends' listener">
+    <http:listener-connection host="127.0.0.1" port="${backend.port}"/>
+  </http:listener-config>
+  <http:request-config name="backend" responseTimeout="${backend.timeout.millis}" doc:name="Backends">
+    <http:request-connection host="${backend.host}" port="${backend.port}"/>
+  </http:request-config>
+</mule>

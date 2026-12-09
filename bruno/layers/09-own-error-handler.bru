@@ -1,0 +1,25 @@
+meta {
+  name: 09 Own error handler
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/api/orders/ORD-SHIPPED1/cancel
+  body: none
+  auth: none
+}
+
+headers {
+  client_id: demo-client
+  x-correlation-id: 09-bruno
+}
+
+assert {
+  res.status: eq 409
+}
+
+docs {
+  The process API raises its own error with its own problem. Known gap: today it reaches the caller as 500.
+  Follow it: sh layers/scripts/follow.sh 09-bruno
+}
