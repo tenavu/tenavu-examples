@@ -53,6 +53,8 @@ jobs:
         run: EXAMPLES_REPO=/home/runner/.m2/repository sh scripts/install-connector.sh
       - name: Build and test on Mule CE
         run: mvn -f payments-app/pom.xml clean verify
+      - name: Build the three layers on Mule CE
+        run: sh layers/scripts/build.sh
       - name: Nothing needs a Mule Enterprise licence
         run: sh scripts/check-no-ee.sh
 
