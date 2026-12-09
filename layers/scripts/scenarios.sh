@@ -59,6 +59,8 @@ scenario() {
   esac
 }
 
-# A run of everything starts clean, so check.py never reads the evidence of an earlier build.
-if [ $# -eq 0 ]; then rm -rf "$out"; set -- $all; fi
-for s in "$@"; do rm -rf "$out/$s"; scenario "$s"; done
+# Every run starts clean, so check.py never reads the evidence of an earlier build (after a partial run it
+# fails on the scenarios not run).
+rm -rf "$out"
+if [ $# -eq 0 ]; then set -- $all; fi
+for s in "$@"; do scenario "$s"; done
