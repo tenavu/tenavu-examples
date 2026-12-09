@@ -2,7 +2,7 @@
 
 `orders-exp-api` (experience, APIkit) calls `orders-prc-api` (process), which calls `orders-sys-api`
 (system) and publishes to an ActiveMQ queue that the process API itself consumes. All three use
-`tenavu-logger`, `tenavu-errors` and `tenavu-audit` together, on Mule CE, from the `1.0.0-SNAPSHOT`
+`tenavu-logger` and `tenavu-errors`, and the process and system APIs write `tenavu-audit` events, on Mule CE, from the `1.0.0-SNAPSHOT`
 the three repositories publish to the Central Portal snapshots. The point: **one correlation id
 across the three applications' logs**, and **an error of the system API shown at the experience API**
 through the process API, each layer logging one `error` event for the failure it handled.
@@ -60,7 +60,8 @@ an event, and no stack trace or internal text in a response. The backends plant 
 1. **A 409 or 422 from below is `MULE:UNKNOWN`** in the HTTP connector's caller, so `tenavu-errors`
    answers 500 instead of passing the status up (04b, 09). The check lists both as known gaps and
    fails when one is fixed, so the list stays honest.
-2. With an own handler (09) the experience layer writes two `error` events for one failure.
+2. In 09 the experience layer writes two `error` events for the one `MULE:UNKNOWN` it gets (gap 1 under
+   the APIkit router, not the process API's own handler, which writes one).
 3. A 200 with a partial failure (07) has no official way to write its `error` event: the example builds
    the `problem` by hand in `tenavu-logger:log-json`.
 4. A message that fails in the consumer (08) is acknowledged and not redelivered; no event says that it
@@ -68,3 +69,13 @@ an event, and no stack trace or internal text in a response. The backends plant 
 5. The connectors pin different commits of `tenavu-contract` (logger `889f81b`, errors `3322a88`,
    audit `0b762c0`); the events here were validated against `0d22119`.
 6. APIkit needs `mulesoft-public` (`repository.mulesoft.org`, releases only) for one transitive library.
+7. The `card processor` mock's late answer after a timeout (05) is written by the runtime itself
+   (`MULE:SOURCE_RESPONSE_SEND`), outside any handler.
+
+## Not done yet
+
+Of ADR-009: the variants of scenarios 1, 5 and 6 (manual and automatic events, logger without errors,
+errors without logger); CI only builds the three applications, it does not run them, so `check.py` is run
+by hand; `check.py` reads the events, not the whole log, for planted secrets.
+
+The Bruno requests `04b` and `09` assert what the contract says, so they fail while gap 1 exists.

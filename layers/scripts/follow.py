@@ -59,6 +59,8 @@ def main(argv):
     as_json = "--json" in argv
     logs_dir = None
     if "--logs" in argv:
+        if argv.index("--logs") + 1 >= len(argv):
+            sys.exit("usage: follow.sh <correlation-id | business-key> [--json] [--logs <dir>]")
         logs_dir = argv[argv.index("--logs") + 1]
         argv = [a for a in argv if a != logs_dir]
     args = [a for a in argv if not a.startswith("--")]

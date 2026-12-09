@@ -50,7 +50,10 @@
             resourceId="#[vars.request.orderId]" businessKey="#[vars.start.'tenavu.business.key']" clientId="#[vars.clientId]"
             message="The card processor refused the application's credential" doc:name="Audit: denied"/>
         </on-error-propagate>
-      </error-handler>
+        <!-- Every other failure goes on to the flow's handler; without this Mule prints its own stack
+               trace beside the application's error event. -->
+          <on-error-propagate type="ANY" logException="false" enableNotifications="false" doc:name="Pass it on"/>
+        </error-handler>
     </try>
     <tenavu-logger:log tracePoint="internal" message="Card authorised" eventName="payments.card_authorised"
       processStage="card_authorised" doc:name="Log the authorisation"/>

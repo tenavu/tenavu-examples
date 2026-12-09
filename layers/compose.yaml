@@ -1,5 +1,5 @@
 # The three-layer example: experience -> process -> system, and a queue.
-#   build the three applications first (scripts/build-layers.sh), then: docker compose up --build
+#   build the three applications first (layers/scripts/build.sh), then: docker compose up --build
 # Ports on the host: experience 8091, process 8092, system 8093, the broker's console 8161.
 x-layer: &layer
   # The CE 4.9.0 distribution has no native wrapper for Linux on ARM: on Apple Silicon and other
