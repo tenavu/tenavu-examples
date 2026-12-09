@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:jms="http://www.mulesoft.org/schema/mule/jms"
+      xmlns:tenavu-errors="http://tenavu.com/schema/mule/tenavu-errors"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:tenavu-audit="http://tenavu.com/schema/mule/tenavu-audit"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/jms http://www.mulesoft.org/schema/mule/jms/current/mule-jms.xsd
+        http://tenavu.com/schema/mule/tenavu-errors http://tenavu.com/schema/mule/tenavu-errors/current/mule-tenavu-errors.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd
+        http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd">
+
+  <!--
+    The process API: the business logic of an order, over the system API and a queue. It adopts the
+    key and the correlation id the experience layer sent, and sends them on in every call and on the
+    message it publishes, so the fulfilment consumer (another execution, with its own Mule event)
+    still carries the key of the order.
+  -->
+
+  <!-- Take an order: authorise the payment, audit it and queue the fulfilment. -->
+  <flow name="create-order">
+    <http:listener config-ref="api-listener" path="/orders" allowedMethods="POST" doc:name="POST /orders">
+      <http:response statusCode="#[vars.httpStatus default 201]"/>
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <tenavu-logger:log-json tracePoint="server.start" message="Order received" eventName="orders.order_received"
+      processStage="order_received" target="start" doc:name="Log the request"/>
+    <set-variable variableName="order" value="#[payload]" doc:name="Keep the order"/>
+    <set-variable variableName="clientId" value="#[attributes.headers.client_id]" doc:name="Keep the client id"/>
+    <http:request method="POST" config-ref="orders-sys-api" path="/payments" doc:name="Authorise the payment" target="payment">
+      <http:body>#[output application/json --- {orderId: vars.order.orderId, amount: vars.order.amount, currency: vars.order.currency, cardToken: vars.order.cardToken}]</http:body>
+      <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key') ++ {(client_id: vars.clientId) if vars.clientId != null}]</http:headers>
+    </http:request>
+    <tenavu-logger:log tracePoint="internal" message="Payment authorised" eventName="orders.payment_authorised"
+      processStage="payment_authorised" doc:name="Log the payment"/>
+    <tenavu-audit:audit config-ref="audit" action="create" resourceType="order" outcome="success"
+      resourceId="#[vars.order.orderId]" businessKey="#[vars.start.'tenavu.business.key']" clientId="#[vars.clientId]" doc:name="Audit: order created"/>
+    <jms:publish config-ref="broker" destination="${fulfilment.queue}" doc:name="Queue the fulfilment">
+      <jms:message>
+        <jms:body>#[output application/json --- {orderId: vars.order.orderId, customerId: vars.order.customerId}]</jms:body>
+        <jms:properties>#[TenavuLogger::businessProperties(vars.start.'tenavu.business.key')]</jms:properties>
+      </jms:message>
+    </jms:publish>
+    <set-variable variableName="httpStatus" value="#[201]" doc:name="201"/>
+    <set-payload value="#[output application/json --- {orderId: vars.order.orderId, status: 'ACCEPTED', paymentId: vars.payment.paymentId}]" doc:name="Answer"/>
+  </flow>
+
+  <!-- Read an order: its payment record in the system API. A payment the system does not know is a 404, passed up. -->
+  <flow name="get-order">
+    <http:listener config-ref="api-listener" path="/orders/{orderId}" allowedMethods="GET" doc:name="GET /orders/{orderId}">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <tenavu-logger:log-json tracePoint="server.start" message="Order requested" eventName="orders.order_requested"
+      processStage="order_requested" target="start" doc:name="Log the request"/>
+    <set-variable variableName="orderId" value="#[attributes.uriParams.orderId]" doc:name="Keep the order id"/>
+    <set-variable variableName="clientId" value="#[attributes.headers.client_id]" doc:name="Keep the client id"/>
+    <http:request method="GET" config-ref="orders-sys-api" path="#['/records/payments/' ++ vars.orderId]" doc:name="Read the payment" target="payment">
+      <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key') ++ {(client_id: vars.clientId) if vars.clientId != null}]</http:headers>
+    </http:request>
+    <set-payload value="#[output application/json --- {orderId: vars.orderId, payment: vars.payment}]" doc:name="Answer"/>
+  </flow>
+
+  <!--
+    The order's summary: its payment, its shipment and its customer's loyalty, read in parallel. The
+    shipment and loyalty ids default to the order's; the query parameters shipmentId and customerId
+    choose others, so each route can fail on its own (the simulated systems fail on the id).
+  -->
+  <flow name="order-summary">
+    <http:listener config-ref="api-listener" path="/orders/{orderId}/summary" allowedMethods="GET" doc:name="GET /orders/{orderId}/summary">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <tenavu-logger:log-json tracePoint="server.start" message="Order summary requested" eventName="orders.summary_requested"
+      processStage="summary_requested" target="start" doc:name="Log the request"/>
+    <set-variable variableName="orderId" value="#[attributes.uriParams.orderId]" doc:name="Keep the order id"/>
+    <set-variable variableName="clientId" value="#[attributes.headers.client_id]" doc:name="Keep the client id"/>
+    <set-variable variableName="shipmentId" value="#[attributes.queryParams.shipmentId default attributes.uriParams.orderId]" doc:name="The shipment's id"/>
+    <set-variable variableName="customerId" value="#[attributes.queryParams.customerId default attributes.uriParams.orderId]" doc:name="The customer's id"/>
+    <scatter-gather doc:name="Payment, shipment and loyalty in parallel">
+      <route>
+        <http:request method="GET" config-ref="orders-sys-api" path="#['/records/payments/' ++ vars.orderId]" doc:name="Read the payment">
+          <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key') ++ {(client_id: vars.clientId) if vars.clientId != null}]</http:headers>
+        </http:request>
+      </route>
+      <route>
+        <http:request method="GET" config-ref="orders-sys-api" path="#['/records/shipments/' ++ vars.shipmentId]" doc:name="Read the shipment">
+          <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key') ++ {(client_id: vars.clientId) if vars.clientId != null}]</http:headers>
+        </http:request>
+      </route>
+      <route>
+        <http:request method="GET" config-ref="orders-sys-api" path="#['/records/loyalty/' ++ vars.customerId]" doc:name="Read the loyalty">
+          <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key') ++ {(client_id: vars.clientId) if vars.clientId != null}]</http:headers>
+        </http:request>
+      </route>
+    </scatter-gather>
+    <set-payload value="#[output application/json --- {orderId: vars.orderId, payment: payload['0'].payload, shipment: payload['1'].payload, loyalty: payload['2'].payload}]" doc:name="Answer"/>
+  </flow>
+
+  <!-- Push the order to the CRM: it answers 200 with some parts failed (the system API reads the composite response). -->
+  <flow name="sync-order">
+    <http:listener config-ref="api-listener" path="/orders/{orderId}/sync" allowedMethods="POST" doc:name="POST /orders/{orderId}/sync">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <tenavu-logger:log-json tracePoint="server.start" message="Order sync requested" eventName="orders.sync_requested"
+      processStage="sync_requested" target="start" doc:name="Log the request"/>
+    <set-variable variableName="orderId" value="#[attributes.uriParams.orderId]" doc:name="Keep the order id"/>
+    <set-variable variableName="clientId" value="#[attributes.headers.client_id]" doc:name="Keep the client id"/>
+    <http:request method="POST" config-ref="orders-sys-api" path="#['/sync/' ++ vars.orderId]" doc:name="Sync through the system API" target="sync">
+      <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key') ++ {(client_id: vars.clientId) if vars.clientId != null}]</http:headers>
+      <http:query-params>#[{scenario: attributes.queryParams.scenario default 'partial'}]</http:query-params>
+    </http:request>
+    <choice doc:name="Partial?">
+      <when expression="#[vars.sync.outcome == 'partial']">
+        <set-variable variableName="tenavuOutcome" value="partial" doc:name="Outcome: partial"/>
+        <set-variable variableName="tenavuFailedStatuses" value="#[vars.sync.causes map $.status]" doc:name="The failed statuses"/>
+      </when>
+    </choice>
+    <set-payload value="#[vars.sync]" doc:name="Answer"/>
+  </flow>
+
+  <!--
+    Cancel an order. This flow has an error handler of its own: an order already shipped cannot be
+    cancelled (409, an error of this application), and the handler answers it itself, writes its
+    own error event and audits the refusal. Every other failure goes to the shipped handler, last.
+  -->
+  <flow name="cancel-order">
+    <http:listener config-ref="api-listener" path="/orders/{orderId}/cancel" allowedMethods="POST" doc:name="POST /orders/{orderId}/cancel">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <tenavu-logger:log-json tracePoint="server.start" message="Order cancellation requested" eventName="orders.cancellation_requested"
+      processStage="cancellation_requested" target="start" doc:name="Log the request"/>
+    <set-variable variableName="orderId" value="#[attributes.uriParams.orderId]" doc:name="Keep the order id"/>
+    <set-variable variableName="clientId" value="#[attributes.headers.client_id]" doc:name="Keep the client id"/>
+    <http:request method="GET" config-ref="orders-sys-api" path="#['/records/shipments/' ++ vars.orderId]" doc:name="Is it shipped?" target="shipment">
+      <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key') ++ {(client_id: vars.clientId) if vars.clientId != null}]</http:headers>
+    </http:request>
+    <choice doc:name="Already shipped?">
+      <when expression="#[contains(vars.orderId, 'SHIPPED')]">
+        <raise-error type="ORDERS:ALREADY_SHIPPED" description="The order has already left the warehouse"/>
+      </when>
+    </choice>
+    <tenavu-audit:audit config-ref="audit" action="cancel" resourceType="order" outcome="success"
+      resourceId="#[vars.orderId]" businessKey="#[vars.start.'tenavu.business.key']" clientId="#[vars.clientId]" doc:name="Audit: order cancelled"/>
+    <set-payload value="#[output application/json --- {orderId: vars.orderId, status: 'CANCELLED'}]" doc:name="Answer"/>
+    <error-handler>
+      <on-error-propagate type="ORDERS:ALREADY_SHIPPED" logException="false" doc:name="Already shipped">
+        <set-variable variableName="tenavuErrorStatus" value="#[409]" doc:name="409"/>
+        <set-variable variableName="tenavuErrorBody" doc:name="The problem"
+          value="#[output application/json --- {'type': 'urn:tenavu:problem:order-already-shipped', title: 'Order already shipped', status: 409, detail: 'The order has left the warehouse and cannot be cancelled.', code: 'ORD-409', origin: 'orders-prc-api', correlationId: correlationId}]"/>
+        <set-variable variableName="tenavuErrorHeaders" value="#[{}]" doc:name="No headers"/>
+        <tenavu-logger:log tracePoint="error" message="Cancellation refused: the order was shipped" eventName="orders.cancellation_refused"
+          processStage="cancellation_refused" problem="#[vars.tenavuErrorBody]" status="#[409]" doc:name="Log the refusal"/>
+        <tenavu-audit:audit config-ref="audit" action="cancel" resourceType="order" outcome="failure"
+          resourceId="#[vars.orderId]" businessKey="#[vars.start.'tenavu.business.key']" clientId="#[vars.clientId]" doc:name="Audit: refused"/>
+      </on-error-propagate>
+      <on-error ref="tenavu-errors-on-error"/>
+    </error-handler>
+  </flow>
+
+  <!--
+    The fulfilment consumer: books the shipment. It is a new execution, with a Mule event of its own:
+    its key comes from the message property the producer set, and the correlation id from the JMS
+    correlation id. An order id that contains SHIPFAIL fails in the shipping system.
+  -->
+  <flow name="fulfil-order">
+    <jms:listener config-ref="broker" destination="${fulfilment.queue}" ackMode="AUTO" doc:name="Fulfilment queue"/>
+    <tenavu-logger:log-json tracePoint="consumer.start" message="Fulfilment received" eventName="orders.fulfilment_received"
+      processStage="fulfilment_received" target="start" doc:name="Log the message"/>
+    <set-variable variableName="order" value="#[payload]" doc:name="Keep the order"/>
+    <http:request method="POST" config-ref="orders-sys-api" path="/shipments" doc:name="Book the shipment">
+      <http:body>#[output application/json --- {orderId: vars.order.orderId}]</http:body>
+      <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key') ++ {(client_id: vars.clientId) if vars.clientId != null}]</http:headers>
+    </http:request>
+    <tenavu-logger:log tracePoint="internal" message="Shipment booked" eventName="orders.shipment_booked"
+      processStage="shipment_booked" doc:name="Log the shipment"/>
+  </flow>
+</mule>

@@ -1,0 +1,25 @@
+meta {
+  name: 06b Scatter-gather, different failures
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/orders/ORD-10006/summary?shipmentId=missing-ship&customerId=boom-cus
+  body: none
+  auth: none
+}
+
+headers {
+  client_id: demo-client
+  x-correlation-id: 06b-bruno
+}
+
+assert {
+  res.status: eq 502
+}
+
+docs {
+  A 404 and a 500 and a success: the failures differ.
+  Follow it: sh layers/scripts/follow.sh 06b-bruno
+}

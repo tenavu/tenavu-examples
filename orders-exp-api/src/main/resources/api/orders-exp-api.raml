@@ -1,0 +1,92 @@
+#%RAML 1.0
+title: Orders experience API
+version: v1
+baseUri: http://localhost:8091/api
+mediaType: application/json
+
+types:
+  OrderId:
+    type: string
+    pattern: ^ORD-[0-9A-Z]{4,12}$
+    example: ORD-10001
+  Order:
+    type: object
+    properties:
+      orderId: OrderId
+      customerId:
+        type: string
+        pattern: ^CUS-[0-9]{3,10}$
+        example: CUS-501
+      amount:
+        type: number
+        minimum: 0.01
+        example: 49.90
+      currency:
+        enum: [GBP, EUR, USD]
+      cardToken:
+        type: string
+        description: A token from the card vault. tok_ok, tok_declined, tok_unauthorised, tok_timeout and tok_error make the simulated processor behave that way.
+        example: tok_ok
+      email:
+        type: string
+        required: false
+        description: Kept out of the logs by the data policy.
+        example: ada.lovelace@example.com
+
+/orders:
+  post:
+    description: Take an order.
+    headers:
+      client_id:
+        type: string
+        required: false
+    body:
+      application/json:
+        type: Order
+    responses:
+      201:
+        body:
+          application/json:
+            example: |
+              { "orderId": "ORD-10001", "status": "ACCEPTED", "paymentId": "PAY-ORD-10001" }
+  /{orderId}:
+    uriParameters:
+      orderId: OrderId
+    get:
+      description: Read an order.
+      responses:
+        200:
+          body:
+            application/json:
+    /summary:
+      get:
+        description: The order's payment, shipment and loyalty, read in parallel.
+        queryParameters:
+          shipmentId:
+            type: string
+            required: false
+          customerId:
+            type: string
+            required: false
+        responses:
+          200:
+            body:
+              application/json:
+    /sync:
+      post:
+        description: Push the order to the CRM; the CRM may accept only some of the parts.
+        queryParameters:
+          scenario:
+            enum: [success, partial, all-failed]
+            required: false
+        responses:
+          200:
+            body:
+              application/json:
+    /cancel:
+      post:
+        description: Cancel an order that has not shipped.
+        responses:
+          200:
+            body:
+              application/json:

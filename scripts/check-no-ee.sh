@@ -36,7 +36,7 @@ for descriptor in */mule-artifact.json; do
   fi
 done
 [ "$apps" -gt 0 ] || report "no application found to check"
-search "$ee" .mvn docker compose.yaml scripts .github || report "a repository or product above"
+search "$ee" .mvn docker compose.yaml layers/compose.yaml layers/scripts scripts .github || report "a repository or product above"
 search '<(server|mirror|profile|repository|pluginRepository|proxy)>' .mvn || report "the build's settings must have no server, mirror, profile, repository or proxy"
 
 [ "$found" -eq 0 ] && echo "No Mule Enterprise element or artifact found in $apps application(s)."

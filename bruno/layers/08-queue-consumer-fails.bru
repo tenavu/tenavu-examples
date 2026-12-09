@@ -1,0 +1,36 @@
+meta {
+  name: 08 Queue consumer fails
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: json
+  auth: none
+}
+
+headers {
+  client_id: demo-client
+  x-correlation-id: 08-bruno
+}
+
+body:json {
+  {
+    "orderId": "ORD-SHIPFAIL1",
+    "customerId": "CUS-501",
+    "amount": 49.90,
+    "currency": "GBP",
+    "cardToken": "tok_ok",
+    "email": "ada.lovelace@example.com"
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  The client gets 201; the consumer in the process API fails afterwards, with the same correlation id.
+  Follow it: sh layers/scripts/follow.sh 08-bruno
+}

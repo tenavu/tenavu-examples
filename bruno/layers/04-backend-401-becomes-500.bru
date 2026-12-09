@@ -1,0 +1,36 @@
+meta {
+  name: 04 Backend 401 becomes 500
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: json
+  auth: none
+}
+
+headers {
+  client_id: demo-client
+  x-correlation-id: 04-bruno
+}
+
+body:json {
+  {
+    "orderId": "ORD-10004",
+    "customerId": "CUS-501",
+    "amount": 49.90,
+    "currency": "GBP",
+    "cardToken": "tok_unauthorised",
+    "email": "ada.lovelace@example.com"
+  }
+}
+
+assert {
+  res.status: eq 502
+}
+
+docs {
+  The card processor refuses the application's credential: audit denied in the system API, 500 up, 502 for the experience caller. The processor's body carries planted fake secrets that are in no response.
+  Follow it: sh layers/scripts/follow.sh 04-bruno
+}

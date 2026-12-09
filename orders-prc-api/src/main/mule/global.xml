@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:jms="http://www.mulesoft.org/schema/mule/jms"
+      xmlns:tenavu-audit="http://tenavu.com/schema/mule/tenavu-audit"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/jms http://www.mulesoft.org/schema/mule/jms/current/mule-jms.xsd
+        http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd">
+
+  <configuration-properties file="app.properties" doc:name="Application properties"/>
+
+  <!-- The error handler of tenavu-errors for an application that has tenavu-logger. -->
+  <import file="tenavu/errors-with-logger.xml"/>
+  <configuration defaultErrorHandler-ref="tenavu-errors"/>
+
+  <tenavu-audit:config name="audit" doc:name="Tenavu Audit"/>
+
+  <http:listener-config name="api-listener" doc:name="API listener">
+    <http:listener-connection host="0.0.0.0" port="${http.port}"/>
+  </http:listener-config>
+  <http:request-config name="orders-sys-api" responseTimeout="${sys.timeout.millis}" doc:name="Orders system API">
+    <http:request-connection host="${sys.host}" port="${sys.port}"/>
+  </http:request-config>
+  <!-- An ActiveMQ broker, a container of its own in compose.yaml. -->
+  <jms:config name="broker" doc:name="Fulfilment broker">
+    <jms:active-mq-connection>
+      <jms:factory-configuration brokerUrl="${broker.url}"/>
+    </jms:active-mq-connection>
+  </jms:config>
+</mule>

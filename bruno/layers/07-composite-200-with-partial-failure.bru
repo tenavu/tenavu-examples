@@ -1,0 +1,25 @@
+meta {
+  name: 07 Composite, 200 with partial failure
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/orders/ORD-10007/sync?scenario=partial
+  body: none
+  auth: none
+}
+
+headers {
+  client_id: demo-client
+  x-correlation-id: 07-bruno
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  200 with `outcome: partial` and the failed items as `causes`.
+  Follow it: sh layers/scripts/follow.sh 07-bruno
+}

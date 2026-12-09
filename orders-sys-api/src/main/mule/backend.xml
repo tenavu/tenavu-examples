@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+
+  <!--
+    The simulated backends of the system API: another company's systems. They behave as the id or the
+    scenario of the request says, and log nothing. The error bodies carry fictitious secrets and a
+    published test card number on purpose: the layers above must not repeat them in a response or a log.
+  -->
+
+  <!-- A card processor. scenario: approved (default), declined, unauthorised, timeout, error. -->
+  <flow name="backend-authorise">
+    <http:listener config-ref="backend-listener" path="/backend/authorise" allowedMethods="POST" doc:name="POST /backend/authorise">
+      <http:response statusCode="#[vars.backendStatus default 200]"/>
+    </http:listener>
+    <choice doc:name="Scenario">
+      <when expression="#[attributes.queryParams.scenario == 'declined']">
+        <set-variable variableName="backendStatus" value="#[422]" doc:name="422"/>
+        <set-payload value="#[output application/json --- {status: 'DECLINED', reason: 'insufficient_funds'}]" doc:name="Declined"/>
+      </when>
+      <when expression="#[attributes.queryParams.scenario == 'unauthorised']">
+        <set-variable variableName="backendStatus" value="#[401]" doc:name="401"/>
+        <set-payload value="#[output application/json --- {error: 'invalid_credentials', api_key: 'sk_live_FAKE0000000000', card: '4111111111111111', trace: 'at com.acme.processor.Auth.check(Auth.java:42)'}]" doc:name="Our credential was refused"/>
+      </when>
+      <when expression="#[attributes.queryParams.scenario == 'timeout']">
+        <set-payload value="#[import wait from dw::Runtime output application/json --- {status: 'LATE'} wait 5000]" doc:name="Answer too late"/>
+      </when>
+      <when expression="#[attributes.queryParams.scenario == 'error']">
+        <set-variable variableName="backendStatus" value="#[500]" doc:name="500"/>
+        <set-payload value="#[output application/json --- {error: 'internal', detail: 'NullPointerException at Processor.java:7 for card 4111111111111111'}]" doc:name="Error"/>
+      </when>
+      <otherwise>
+        <set-payload value="#[output application/json --- {status: 'APPROVED', authorisationCode: 'A1B2C3'}]" doc:name="Approved"/>
+      </otherwise>
+    </choice>
+    <!-- Another company's system: its own failures (a response sent after the caller gave up) are not
+         events of this application. -->
+    <error-handler>
+      <on-error-continue logException="false" doc:name="Say nothing"/>
+    </error-handler>
+  </flow>
+
+  <!--
+    Shipping, loyalty and payment records, by kind and id. An id that contains "missing" is not
+    found (404), "denied" is refused (401), "boom" fails (500), "slow" answers too late. Anything else
+    answers 200.
+  -->
+  <flow name="backend-record">
+    <http:listener config-ref="backend-listener" path="/backend/{kind}/{id}" allowedMethods="GET" doc:name="GET /backend/{kind}/{id}">
+      <http:response statusCode="#[vars.backendStatus default 200]"/>
+    </http:listener>
+    <set-variable variableName="id" value="#[attributes.uriParams.id]" doc:name="The id"/>
+    <choice doc:name="By id">
+      <when expression="#[contains(lower(vars.id), 'missing')]">
+        <set-variable variableName="backendStatus" value="#[404]" doc:name="404"/>
+        <set-payload value="#[output application/json --- {error: 'not_found', id: vars.id}]" doc:name="Not found"/>
+      </when>
+      <when expression="#[contains(lower(vars.id), 'denied')]">
+        <set-variable variableName="backendStatus" value="#[401]" doc:name="401"/>
+        <set-payload value="#[output application/json --- {error: 'invalid_credentials', password: 'hunter2-FAKE'}]" doc:name="Refused"/>
+      </when>
+      <when expression="#[contains(lower(vars.id), 'boom')]">
+        <set-variable variableName="backendStatus" value="#[500]" doc:name="500"/>
+        <set-payload value="#[output application/json --- {error: 'internal', detail: 'java.lang.IllegalStateException at Records.java:99'}]" doc:name="Fails"/>
+      </when>
+      <when expression="#[contains(lower(vars.id), 'slow')]">
+        <set-payload value="#[import wait from dw::Runtime output application/json --- {status: 'LATE'} wait 5000]" doc:name="Answer too late"/>
+      </when>
+      <otherwise>
+        <set-payload value="#[output application/json --- {kind: attributes.uriParams.kind, id: vars.id, status: 'OK'}]" doc:name="Found"/>
+      </otherwise>
+    </choice>
+    <!-- Another company's system: its own failures (a response sent after the caller gave up) are not
+         events of this application. -->
+    <error-handler>
+      <on-error-continue logException="false" doc:name="Say nothing"/>
+    </error-handler>
+  </flow>
+
+  <!-- Books a shipment. scenario: booked (default), refused (422), error (500). -->
+  <flow name="backend-book-shipment">
+    <http:listener config-ref="backend-listener" path="/backend/shipment-bookings" allowedMethods="POST" doc:name="POST /backend/shipment-bookings">
+      <http:response statusCode="#[vars.backendStatus default 201]"/>
+    </http:listener>
+    <choice doc:name="Scenario">
+      <when expression="#[attributes.queryParams.scenario == 'refused']">
+        <set-variable variableName="backendStatus" value="#[422]" doc:name="422"/>
+        <set-payload value="#[output application/json --- {error: 'address_refused'}]" doc:name="Refused"/>
+      </when>
+      <when expression="#[attributes.queryParams.scenario == 'error']">
+        <set-variable variableName="backendStatus" value="#[500]" doc:name="500"/>
+        <set-payload value="#[output application/json --- {error: 'internal', detail: 'ArrayIndexOutOfBoundsException at Shipping.java:12'}]" doc:name="Fails"/>
+      </when>
+      <otherwise>
+        <set-payload value="#[output application/json --- {shipmentId: 'SHP-1', status: 'BOOKED'}]" doc:name="Booked"/>
+      </otherwise>
+    </choice>
+    <!-- Another company's system: its own failures (a response sent after the caller gave up) are not
+         events of this application. -->
+    <error-handler>
+      <on-error-continue logException="false" doc:name="Say nothing"/>
+    </error-handler>
+  </flow>
+
+  <!--
+    A Salesforce /composite endpoint: it answers 200 with one result for each sub-request, and the
+    failed ones carry their own status. scenario: success, partial (default) or all-failed.
+  -->
+  <flow name="backend-composite">
+    <http:listener config-ref="backend-listener" path="/backend/composite" allowedMethods="POST" doc:name="POST /backend/composite"/>
+    <set-payload doc:name="The sub-requests' results" value="#[output application/json ---
+      {compositeResponse: (
+        if (attributes.queryParams.scenario == 'success') [
+          {body: {id: 'a01', success: true}, httpHeaders: {}, httpStatusCode: 201, referenceId: 'refAccount'},
+          {body: {id: 'a02', success: true}, httpHeaders: {}, httpStatusCode: 201, referenceId: 'refContact'}
+        ]
+        else if (attributes.queryParams.scenario == 'all-failed') [
+          {body: [{errorCode: 'DUPLICATE_VALUE', message: 'duplicate value found: ada@example.com'}], httpHeaders: {}, httpStatusCode: 400, referenceId: 'refAccount'},
+          {body: [{errorCode: 'REQUIRED_FIELD_MISSING', message: 'Required fields are missing: [LastName]'}], httpHeaders: {}, httpStatusCode: 400, referenceId: 'refContact'}
+        ]
+        else [
+          {body: {id: 'a01', success: true}, httpHeaders: {}, httpStatusCode: 201, referenceId: 'refAccount'},
+          {body: [{errorCode: 'DUPLICATE_VALUE', message: 'duplicate value found: ada@example.com'}], httpHeaders: {}, httpStatusCode: 400, referenceId: 'refContact'},
+          {body: [{errorCode: 'ENTITY_IS_LOCKED', message: 'locked'}], httpHeaders: {}, httpStatusCode: 404, referenceId: 'refCase'}
+        ])}]"/>
+    <!-- Another company's system: its own failures (a response sent after the caller gave up) are not
+         events of this application. -->
+    <error-handler>
+      <on-error-continue logException="false" doc:name="Say nothing"/>
+    </error-handler>
+  </flow>
+</mule>

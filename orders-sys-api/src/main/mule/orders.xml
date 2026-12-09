@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:tenavu-errors="http://tenavu.com/schema/mule/tenavu-errors"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:tenavu-audit="http://tenavu.com/schema/mule/tenavu-audit"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://tenavu.com/schema/mule/tenavu-errors http://tenavu.com/schema/mule/tenavu-errors/current/mule-tenavu-errors.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd
+        http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd">
+
+  <!--
+    The system API: the only layer that talks to the systems of record (here simulated, backend.xml).
+    It writes no error handling of its own except the audit of a refused credential: the default
+    handler of tenavu-errors (global.xml) turns each failure into one problem and one error event.
+    The key of the record arrives in the header x-tenavu-business-key; the start adopts it, so every
+    event of this layer carries the key the experience layer chose, and the correlation id arrives in
+    X-Correlation-ID, which the HTTP connector sends and reads by itself.
+  -->
+
+  <!-- Authorise a card payment. The card token chooses what the simulated processor does:
+       tok_ok (default), tok_declined, tok_unauthorised, tok_timeout or tok_error. -->
+  <flow name="authorise-payment">
+    <http:listener config-ref="api-listener" path="/payments" allowedMethods="POST" doc:name="POST /payments">
+      <http:response statusCode="#[vars.httpStatus default 201]"/>
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <tenavu-logger:log-json tracePoint="server.start" message="Payment authorisation received" eventName="payments.authorisation_received"
+      processStage="authorisation_received" target="start" doc:name="Log the request"/>
+    <set-variable variableName="request" value="#[payload]" doc:name="Keep the request"/>
+    <set-variable variableName="clientId" value="#[attributes.headers.client_id]" doc:name="Keep the client id"/>
+    <set-variable variableName="scenario" doc:name="What the processor should do"
+      value="#[{tok_declined: 'declined', tok_unauthorised: 'unauthorised', tok_timeout: 'timeout', tok_error: 'error'}[vars.request.cardToken] default 'approved']"/>
+    <try doc:name="Audit a refused credential">
+      <http:request method="POST" config-ref="backend" path="/backend/authorise" doc:name="Ask the card processor">
+        <http:body>#[output application/json --- {amount: vars.request.amount, currency: vars.request.currency}]</http:body>
+        <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key') ++ {(client_id: vars.clientId) if vars.clientId != null}]</http:headers>
+        <http:query-params>#[{scenario: vars.scenario}]</http:query-params>
+      </http:request>
+      <error-handler>
+        <!-- Our own credential was refused: a denial for the audit trail. The error goes on to the handler of the application. -->
+        <on-error-propagate type="HTTP:UNAUTHORIZED, HTTP:FORBIDDEN" logException="false" doc:name="Credential refused">
+          <tenavu-audit:audit config-ref="audit" action="authorise" resourceType="payment" outcome="denied"
+            resourceId="#[vars.request.orderId]" businessKey="#[vars.start.'tenavu.business.key']" clientId="#[vars.clientId]"
+            message="The card processor refused the application's credential" doc:name="Audit: denied"/>
+        </on-error-propagate>
+        <!-- Every other failure goes on to the flow's handler; without this Mule prints its own stack
+               trace beside the application's error event. -->
+          <on-error-propagate type="ANY" logException="false" enableNotifications="false" doc:name="Pass it on"/>
+        </error-handler>
+    </try>
+    <tenavu-logger:log tracePoint="internal" message="Card authorised" eventName="payments.card_authorised"
+      processStage="card_authorised" doc:name="Log the authorisation"/>
+    <tenavu-audit:audit config-ref="audit" action="authorise" resourceType="payment" outcome="success"
+      resourceId="#[vars.request.orderId]" businessKey="#[vars.start.'tenavu.business.key']" clientId="#[vars.clientId]" doc:name="Audit: authorised"/>
+    <set-variable variableName="httpStatus" value="#[201]" doc:name="201"/>
+    <set-payload value="#[output application/json --- {paymentId: 'PAY-' ++ vars.request.orderId, orderId: vars.request.orderId, status: 'APPROVED'}]" doc:name="Answer"/>
+  </flow>
+
+  <!-- A record of the systems of record, by kind (payments, shipments, loyalty) and id. -->
+  <flow name="get-record">
+    <http:listener config-ref="api-listener" path="/records/{kind}/{id}" allowedMethods="GET" doc:name="GET /records/{kind}/{id}">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <tenavu-logger:log-json tracePoint="server.start" message="Record requested" eventName="records.record_requested"
+      processStage="record_requested" target="start" doc:name="Log the request"/>
+    <set-variable variableName="clientId" value="#[attributes.headers.client_id]" doc:name="Keep the client id"/>
+    <http:request method="GET" config-ref="backend" path="#['/backend/' ++ attributes.uriParams.kind ++ '/' ++ attributes.uriParams.id]" doc:name="Ask the system of record">
+      <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key') ++ {(client_id: vars.clientId) if vars.clientId != null}]</http:headers>
+    </http:request>
+  </flow>
+
+  <!-- Book a shipment for an order: the work of the queue consumer of the process API. An order id
+       that contains SHIPFAIL fails in the shipping system (500). -->
+  <flow name="book-shipment">
+    <http:listener config-ref="api-listener" path="/shipments" allowedMethods="POST" doc:name="POST /shipments">
+      <http:response statusCode="#[vars.httpStatus default 201]"/>
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <tenavu-logger:log-json tracePoint="server.start" message="Shipment requested" eventName="shipments.shipment_requested"
+      processStage="shipment_requested" target="start" doc:name="Log the request"/>
+    <set-variable variableName="request" value="#[payload]" doc:name="Keep the request"/>
+    <set-variable variableName="clientId" value="#[attributes.headers.client_id]" doc:name="Keep the client id"/>
+    <http:request method="POST" config-ref="backend" path="/backend/shipment-bookings" doc:name="Ask the shipping system">
+      <http:body>#[output application/json --- {orderId: vars.request.orderId}]</http:body>
+      <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key') ++ {(client_id: vars.clientId) if vars.clientId != null}]</http:headers>
+      <http:query-params>#[{scenario: if (contains(vars.request.orderId default '', 'SHIPFAIL')) 'error' else 'booked'}]</http:query-params>
+    </http:request>
+    <set-variable variableName="httpStatus" value="#[201]" doc:name="201"/>
+    <set-payload value="#[output application/json --- {shipmentId: 'SHP-' ++ vars.request.orderId, orderId: vars.request.orderId, status: 'BOOKED'}]" doc:name="Answer"/>
+  </flow>
+
+  <!--
+    Push the order to a Salesforce-like CRM with one /composite request. The CRM answers 200 while
+    sub-requests fail, so nothing is raised: tenavu-errors:read-composite reads the response, and
+    the flow ends as "partial" with the failed parts as causes (the scenario query parameter chooses
+    what the CRM does: success, partial or all-failed).
+  -->
+  <flow name="sync-order">
+    <http:listener config-ref="api-listener" path="/sync/{id}" allowedMethods="POST" doc:name="POST /sync/{id}">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <tenavu-logger:log-json tracePoint="server.start" message="Order sync requested" eventName="sync.sync_requested"
+      processStage="sync_requested" target="start" doc:name="Log the request"/>
+    <set-variable variableName="orderId" value="#[attributes.uriParams.id]" doc:name="Keep the order id"/>
+    <http:request method="POST" config-ref="backend" path="/backend/composite" doc:name="Send the composite request">
+      <http:headers>#[TenavuLogger::businessHeaders(vars.start.'tenavu.business.key') ++ {(client_id: vars.clientId) if vars.clientId != null}]</http:headers>
+      <http:query-params>#[{scenario: attributes.queryParams.scenario default 'partial'}]</http:query-params>
+    </http:request>
+    <tenavu-errors:read-composite config-ref="tenavu-errors-config" target="composite" doc:name="Read the composite response"/>
+    <choice doc:name="Partial?">
+      <when expression="#[vars.composite.outcome == 'partial']">
+        <set-variable variableName="tenavuOutcome" value="partial" doc:name="Outcome: partial"/>
+        <set-variable variableName="tenavuFailedStatuses" value="#[vars.composite.failedStatuses]" doc:name="The failed statuses"/>
+        <tenavu-logger:log tracePoint="error" level="WARN" message="Order sync partly failed" eventName="sync.sync_partial"
+          processStage="sync_partial" problem="#[{'type': 'urn:tenavu:problem:partial-failure', title: 'Partial failure', causes: vars.composite.causes}]" status="#[200]" doc:name="Log the failed parts"/>
+      </when>
+    </choice>
+    <set-payload value="#[output application/json --- {orderId: vars.orderId, outcome: vars.composite.outcome, causes: vars.composite.causes}]" doc:name="Answer"/>
+  </flow>
+</mule>

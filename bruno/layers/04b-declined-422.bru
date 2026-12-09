@@ -1,0 +1,36 @@
+meta {
+  name: 04b Declined (422)
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/orders
+  body: json
+  auth: none
+}
+
+headers {
+  client_id: demo-client
+  x-correlation-id: 04b-bruno
+}
+
+body:json {
+  {
+    "orderId": "ORD-10041",
+    "customerId": "CUS-501",
+    "amount": 49.90,
+    "currency": "GBP",
+    "cardToken": "tok_declined",
+    "email": "ada.lovelace@example.com"
+  }
+}
+
+assert {
+  res.status: eq 422
+}
+
+docs {
+  Known gap: the contract says 422 passes up; see layers/README or the PR.
+  Follow it: sh layers/scripts/follow.sh 04b-bruno
+}
