@@ -10,6 +10,9 @@ x-layer: &layer
   environment: &env
     TENAVU_LOG_LEVEL: ${TENAVU_LOG_LEVEL:-}
     APP_TENAVU_ENVIRONMENT_NAME: ${TENAVU_ENVIRONMENT_NAME:-local}
+    # A debug session, passed on only when the host has them (layers/README.md, "Lab").
+    APP_TENAVU_DEBUG_CLIENT__IDS:
+    APP_TENAVU_DEBUG_UNTIL:
 
 services:
   broker:

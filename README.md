@@ -17,6 +17,9 @@ follow one correlation id and one error across them.
 and runs on Mule CE; the same application also runs on the Enterprise runtime
 ([CloudHub 2.0](#run-it-on-cloudhub-20-enterprise-runtime)).
 
+What the connectors cost per request, against Mule's `<logger>` and default error handler, is
+measured in [`bench`](bench/README.md).
+
 ## What you need
 
 | For | Needed |

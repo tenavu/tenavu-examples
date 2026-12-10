@@ -2,7 +2,7 @@
 
 Example Mule 4 applications that exercise the tenavu connectors before and after their releases.
 `payments-app/` (the logger alone) and `orders-exp-api/`, `orders-prc-api/`, `orders-sys-api/` (the
-three connectors together; see `layers/README.md`).
+three connectors together; see `layers/README.md`). `bench/` times the connectors (`bench/README.md`).
 
 Stack: Mule 4, Java 17, Maven, MUnit, Docker, GitHub Actions
 Standards: none

@@ -56,6 +56,39 @@ an event, and no stack trace or internal text in a response. The backends plant 
 | 08 | the queue consumer fails | 201 (already answered) | sys, prc (consumer) |
 | 09 | the flow's own error handler | 409, `code: ORD-409` | prc, exp |
 
+## Lab: one case per Mule construct
+
+`sh scripts/lab.sh` calls each case through `POST /lab/<case>` (experience), which the process API runs
+(`orders-prc-api/src/main/mule/lab.xml`): `levels`, `foreach`, `parallel-foreach` (502 on purpose),
+`object-store`, `choice-async`, `retry`, `vm`; a scheduler writes a heartbeat. `check.py` does not
+check them: they are there to read the logs. For payloads and headers, start with `tenavu.log.level`
+DEBUG, `tenavu.payload.enabled`, `tenavu.log.headers` and a debug session (`APP_TENAVU_DEBUG_CLIENT__IDS`
+and `APP_TENAVU_DEBUG_UNTIL`; `__` is an underscore). Not covered here: database, file, SFTP and SOAP
+(`payments-app` has them, except SFTP), and batch and cache, which are enterprise only.
+
+## CloudHub
+
+You need what the root [README](../README.md#run-it-on-cloudhub-20-enterprise-runtime) lists for
+CloudHub: a Connected App allowed to publish to Exchange and to deploy, and a Maven settings file
+outside this repository with the server `anypoint-exchange-v3`. The Connected App also needs to read
+applications in that environment.
+
+```bash
+ANYPOINT_CLIENT_ID_AND_SECRET='<client id>~?~<secret>' MAVEN_SETTINGS=<your settings file> sh scripts/deploy-cloudhub.sh
+```
+
+The script publishes the three applications to your Exchange and deploys each with one replica of 0.1
+vCore. `scripts/cloudhub.py logs <app> <file>` downloads a log.
+
+**The three URLs have no authentication, and the applications log at DEBUG with payloads until you
+delete them.** Send fictitious data only. When you are done, delete the three applications in Runtime
+Manager; the assets stay in your Exchange until you delete them there.
+
+Run on 2026-12-10 (Mule 4.9.17): the 12
+scenarios and the lab cases answered as on CE. Two differences: CloudHub's ingress answers 411 to a
+`POST` with neither a body nor a `Content-Length`, before the application; and no event had `trace_id`,
+also with a `traceparent` on the request.
+
 ## Gaps found (reported, not worked around)
 
 1. A 200 with a partial failure (07) has no official way to write its `error` event: the example builds
@@ -67,6 +100,10 @@ an event, and no stack trace or internal text in a response. The backends plant 
 4. APIkit needs `mulesoft-public` (`repository.mulesoft.org`, releases only) for one transitive library.
 5. The `card processor` mock's late answer after a timeout (05) is written by the runtime itself
    (`MULE:SOURCE_RESPONSE_SEND`), outside any handler.
+6. The first run showed the automatic end of a failed flow without `http.response.status_code`, as
+   `technical` also for a 400 or a 404. Fixed in `tenavu-logger` (tenavu/tenavu-logger#44): a second run
+   with that snapshot, the same day, wrote the status on all 34 failed ends, 400, 404, 409 and 422 as
+   `business`.
 
 ## Not done yet
 

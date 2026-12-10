@@ -22,7 +22,9 @@ call() {
     curl -s -m 30 -o "$dir/response.body" -D "$dir/response.headers" -w '%{http_code}' -X "$method" "$base$path" \
       -H 'Content-Type: application/json' -H "X-Correlation-ID: $cid" -H 'client_id: demo-client' -d "$body" > "$dir/status"
   else
-    curl -s -m 30 -o "$dir/response.body" -D "$dir/response.headers" -w '%{http_code}' -X "$method" "$base$path" \
+    # CloudHub's ingress answers 411 to a POST with neither a body nor a length.
+    length=; [ "$method" = GET ] || length='Content-Length: 0'
+    curl -s -m 30 ${length:+-H "$length"} -o "$dir/response.body" -D "$dir/response.headers" -w '%{http_code}' -X "$method" "$base$path" \
       -H "X-Correlation-ID: $cid" -H 'client_id: demo-client' > "$dir/status"
   fi
   echo "$cid" > "$dir/correlation_id"
