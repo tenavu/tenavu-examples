@@ -2,7 +2,7 @@
 # Publishes the three applications to Exchange and deploys them to CloudHub 2.0, system first: each
 # layer needs the public host of the one below.
 #   MAVEN_SETTINGS=<settings with the server anypoint-exchange-v3> with-secrets trial -- sh deploy-cloudhub.sh
-# Optional: SUFFIX (the applications' names end in it). Everything is logged at DEBUG with payloads,
+# Optional: CLOUDHUB_ENVIRONMENT (default Sandbox), SUFFIX (the applications' names end in it). Everything is logged at DEBUG with payloads,
 # for 23 hours of debug session, and every application gets a public URL with NO authentication:
 # fictitious data only, and delete the applications after the test.
 set -eu
@@ -24,7 +24,7 @@ for layer in sys prc exp; do
   mv "$work/pom.tmp" "$work/pom.xml"
   run() {
     mvn -B -ntp -s "$MAVEN_SETTINGS" -Dmaven.repo.local="$repo" -f "$work/pom.xml" -Pcloudhub clean deploy \
-      -Danypoint.org="$org" -Dcloudhub.application="$name" -Dcloudhub.debug.until="$until" \
+      -Danypoint.org="$org" -Dcloudhub.environment="${CLOUDHUB_ENVIRONMENT:-Sandbox}" -Dcloudhub.application="$name" -Dcloudhub.debug.until="$until" \
       -Dcloudhub.sys.host="$sys_host" -Dcloudhub.prc.host="$prc_host" "$@"
   }
   run

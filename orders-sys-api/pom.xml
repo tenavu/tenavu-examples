@@ -74,6 +74,9 @@
          "anypoint-exchange-v3" of the Maven settings passed to it; none is in this repository. -->
     <profile>
       <id>cloudhub</id>
+      <properties>
+        <cloudhub.environment>Sandbox</cloudhub.environment>
+      </properties>
       <distributionManagement>
         <repository>
           <id>anypoint-exchange-v3</id>
@@ -97,7 +100,7 @@
                 <provider>MC</provider>
                 <server>anypoint-exchange-v3</server>
                 <businessGroupId>${anypoint.org}</businessGroupId>
-                <environment>Sandbox</environment>
+                <environment>${cloudhub.environment}</environment>
                 <target>Cloudhub-US-East-2</target>
                 <muleVersion>4.9.17</muleVersion>
                 <releaseChannel>LTS</releaseChannel>
