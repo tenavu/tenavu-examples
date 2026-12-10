@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  One layer of the three-layer example. Mule CE only: public repositories, no credential, no
+  The benchmark of what the connectors cost per request (README.md). Mule CE only: public repositories, no credential, no
   enterprise artifact. The three tenavu connectors are SNAPSHOTs on the Central Portal until their
   first release.
 -->
@@ -15,7 +15,7 @@
   <packaging>mule-application</packaging>
 
   <name>bench-app</name>
-  <description>One layer of the three-layer example of the tenavu connectors</description>
+  <description>What the tenavu connectors cost per request</description>
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -26,11 +26,6 @@
     <tenavu-audit.version>1.0.0-SNAPSHOT</tenavu-audit.version>
     <mule-maven-plugin.version>4.9.1</mule-maven-plugin.version>
     <mule-http-connector.version>1.11.3</mule-http-connector.version>
-    <mule-apikit-module.version>1.13.7</mule-apikit-module.version>
-    <mule-jms-connector.version>1.10.3</mule-jms-connector.version>
-    <activemq.version>5.19.8</activemq.version>
-    <mule-objectstore-connector.version>1.2.5</mule-objectstore-connector.version>
-    <mule-vm-connector.version>2.0.1</mule-vm-connector.version>
   </properties>
 
   <dependencies>

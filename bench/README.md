@@ -21,9 +21,13 @@ Connectors `1.0.0-SNAPSHOT`, x86-64 container emulated on an Apple Silicon Mac, 
 | the call with 2 `<logger>` | 0.667 ms | +0.027 ms |
 | the call in `tenavu-logger:log-request` | 0.804 ms | +0.164 ms |
 
-Automatic events on (flows and calls), in a second container: the request without a call took
+Automatic events on (`tenavu.trace.flows.enabled` and `tenavu.trace.calls.enabled` set to `true`), in
+a second container: the request without a call took
 0.511 ms (+0.05 ms over "no logging"); the request with a call took 0.99 to 1.43 ms across the rounds,
 too unstable to give a figure.
+
+The per-round results were not kept, so the table has no spread: take a difference of a few
+hundredths of a millisecond as noise.
 
 What is not equal in the comparison: `<logger>` writes a short text; a tenavu event is one JSON line
 with some twenty fields, masked by the data policy. `AsyncLogger` writes off the request thread, so

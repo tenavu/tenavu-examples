@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Reads CloudHub 2.0 with the Connected App of the Maven credential (BRUNOSOUZAS_TRIAL_ANYPOINT_PASSWORD,
-`<client id>~?~<secret>`, given by `with-secrets trial --`). Prints no credential and no token.
+"""Reads CloudHub 2.0 with the Connected App of the Maven credential (ANYPOINT_CLIENT_ID_AND_SECRET,
+`<client id>~?~<secret>`). Prints no credential and no token.
   cloudhub.py org                    the organisation, its environments and vCores
   cloudhub.py org-id                 the organisation's id, alone
   cloudhub.py url <app>              the public URL of a deployment, alone
@@ -28,7 +28,7 @@ def call(path, token=None, body=None):
 
 
 def login():
-    client_id, secret = os.environ["BRUNOSOUZAS_TRIAL_ANYPOINT_PASSWORD"].split("~?~", 1)
+    client_id, secret = os.environ["ANYPOINT_CLIENT_ID_AND_SECRET"].split("~?~", 1)
     token = call("/accounts/api/v2/oauth2/token", body={
         "grant_type": "client_credentials", "client_id": client_id, "client_secret": secret})["access_token"]
     me = call("/accounts/api/me", token)

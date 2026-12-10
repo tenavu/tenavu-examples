@@ -63,11 +63,28 @@ an event, and no stack trace or internal text in a response. The backends plant 
 `object-store`, `choice-async`, `retry`, `vm`; a scheduler writes a heartbeat. `check.py` does not
 check them: they are there to read the logs. For payloads and headers, start with `tenavu.log.level`
 DEBUG, `tenavu.payload.enabled`, `tenavu.log.headers` and a debug session (`APP_TENAVU_DEBUG_CLIENT__IDS`
-and `APP_TENAVU_DEBUG_UNTIL`; `__` is an underscore). Not covered: database, file, SFTP, SOAP, batch
-and cache (enterprise only).
+and `APP_TENAVU_DEBUG_UNTIL`; `__` is an underscore). Not covered here: database, file, SFTP and SOAP
+(`payments-app` has them, except SFTP), and batch and cache, which are enterprise only.
 
-`scripts/deploy-cloudhub.sh` runs the three applications on CloudHub 2.0 and
-`scripts/cloudhub.py logs <app> <file>` downloads their logs. Run on 2026-12-10 (Mule 4.9.17): the 12
+## CloudHub
+
+You need what the root [README](../README.md#run-it-on-cloudhub-20-enterprise-runtime) lists for
+CloudHub: a Connected App allowed to publish to Exchange and to deploy, and a Maven settings file
+outside this repository with the server `anypoint-exchange-v3`. The Connected App also needs to read
+applications in that environment.
+
+```bash
+ANYPOINT_CLIENT_ID_AND_SECRET='<client id>~?~<secret>' MAVEN_SETTINGS=<your settings file> sh scripts/deploy-cloudhub.sh
+```
+
+The script publishes the three applications to your Exchange and deploys each with one replica of 0.1
+vCore. `scripts/cloudhub.py logs <app> <file>` downloads a log.
+
+**The three URLs have no authentication, and the applications log at DEBUG with payloads until you
+delete them.** Send fictitious data only. When you are done, delete the three applications in Runtime
+Manager; the assets stay in your Exchange until you delete them there.
+
+Run on 2026-12-10 (Mule 4.9.17): the 12
 scenarios and the lab cases answered as on CE. Two differences: CloudHub's ingress answers 411 to a
 `POST` with neither a body nor a `Content-Length`, before the application; and no event had `trace_id`,
 also with a `traceparent` on the request.

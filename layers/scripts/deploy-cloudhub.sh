@@ -1,10 +1,11 @@
 #!/bin/sh
 # Publishes the three applications to Exchange and deploys them to CloudHub 2.0, system first: each
 # layer needs the public host of the one below.
-#   MAVEN_SETTINGS=<settings with the server anypoint-exchange-v3> with-secrets trial -- sh deploy-cloudhub.sh
-# Optional: CLOUDHUB_ENVIRONMENT (default Sandbox), SUFFIX (the applications' names end in it). Everything is logged at DEBUG with payloads,
-# for 23 hours of debug session, and every application gets a public URL with NO authentication:
-# fictitious data only, and delete the applications after the test.
+#   ANYPOINT_CLIENT_ID_AND_SECRET='<client id>~?~<secret>' MAVEN_SETTINGS=<your settings> sh deploy-cloudhub.sh
+# Optional: CLOUDHUB_ENVIRONMENT (default Sandbox), SUFFIX (the applications' names end in it).
+# WARNING: every application gets a public URL with NO authentication and logs at DEBUG with payloads
+# until you delete it (only the debug session ends, after 23 hours). Fictitious data only, and delete
+# the three applications after the test (layers/README.md, "CloudHub").
 set -eu
 : "${MAVEN_SETTINGS:?set MAVEN_SETTINGS}"
 root=$(cd "$(dirname "$0")/../.." && pwd)

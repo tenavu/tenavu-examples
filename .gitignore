@@ -9,3 +9,4 @@ payments-app/.mule/
 layers/out/
 layers/logs/
 orders-*-api/.mule/
+__pycache__/

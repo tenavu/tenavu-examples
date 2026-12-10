@@ -100,7 +100,7 @@
     <tenavu-logger:log tracePoint="server.start" message="Lab case received" eventName="lab.case_received"
       businessKey="#['LAB-' ++ attributes.uriParams.name]" doc:name="Log the request"/>
     <http:request method="POST" config-ref="orders-prc-api" path="#['/lab/' ++ attributes.uriParams.name]" doc:name="Call the process API">
-      <http:headers>#[{client_id: attributes.headers.client_id default 'demo-client'}]</http:headers>
+      <http:headers>#[{(client_id: attributes.headers.client_id) if attributes.headers.client_id != null}]</http:headers>
     </http:request>
   </flow>
 </mule>
