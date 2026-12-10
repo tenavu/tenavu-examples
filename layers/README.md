@@ -34,7 +34,8 @@ The same requests are in the Bruno collection, `bruno/layers` (environment `laye
 
 ## What `check.py` checks
 
-For each scenario: the status the client gets, how many `error` events each layer wrote, every event
+For each scenario: the status the client gets, the problem's `code` where the scenario sets one (04,
+09), how many `error` events each layer wrote, every event
 valid against `log-event.schema.json` and every error body against `problem.schema.json` (the
 contract commit in `contract.ref`), and no planted secret (key, card number, e-mail) in a response or
 an event, and no stack trace or internal text in a response. The backends plant them on purpose.
@@ -46,30 +47,25 @@ an event, and no stack trace or internal text in a response. The backends plant 
 | 01 | success, with a queue message | 201 | none |
 | 02, 02b | invalid body, unknown route (APIkit) | 400, 404 | exp |
 | 03 | 404 from the backend passed up | 404 | sys, prc, exp |
-| 04 | backend 401 → 500 (audit `denied`) | 502 | sys, prc, exp |
-| 04b | backend 422 | **500 → 502, contract says 422** (gap 1) | sys, prc, exp |
+| 04 | backend 401 → 500 (audit `denied`) | 502, `code: UPSTREAM_AUTH` | sys, prc, exp |
+| 04b | backend 422 passed up | 422 | sys, prc, exp |
 | 05 | backend timeout | 504 | sys, prc, exp |
 | 06a | scatter-gather, three equal 404s | 404 with `causes` | 3 sys, prc, exp |
 | 06b | scatter-gather, 404 + 500 + success | 502 | 2 sys, prc, exp |
-| 07 | composite 200 with partial failure | 200, `outcome: partial` | sys (hand-built, gap 3) |
+| 07 | composite 200 with partial failure | 200, `outcome: partial` | sys (hand-built, gap 1) |
 | 08 | the queue consumer fails | 201 (already answered) | sys, prc (consumer) |
-| 09 | the flow's own error handler | **500, contract path gives 409** (gap 1) | prc, exp ×2 (gap 2) |
+| 09 | the flow's own error handler | 409, `code: ORD-409` | prc, exp |
 
 ## Gaps found (reported, not worked around)
 
-1. **A 409 or 422 from below is `MULE:UNKNOWN`** in the HTTP connector's caller, so `tenavu-errors`
-   answers 500 instead of passing the status up (04b, 09). The check lists both as known gaps and
-   fails when one is fixed, so the list stays honest.
-2. In 09 the experience layer writes two `error` events for the one `MULE:UNKNOWN` it gets (gap 1 under
-   the APIkit router, not the process API's own handler, which writes one).
-3. A 200 with a partial failure (07) has no official way to write its `error` event: the example builds
+1. A 200 with a partial failure (07) has no official way to write its `error` event: the example builds
    the `problem` by hand in `tenavu-logger:log-json`.
-4. A message that fails in the consumer (08) is acknowledged and not redelivered; no event says that it
+2. A message that fails in the consumer (08) is acknowledged and not redelivered; no event says that it
    was lost. Choosing redelivery or a DLQ is the application's, and the connectors have no seam for it.
-5. The connectors pin different commits of `tenavu-contract` (logger `889f81b`, errors `3322a88`,
-   audit `0b762c0`); the events here were validated against `0d22119`.
-6. APIkit needs `mulesoft-public` (`repository.mulesoft.org`, releases only) for one transitive library.
-7. The `card processor` mock's late answer after a timeout (05) is written by the runtime itself
+3. The connectors pin different commits of `tenavu-contract` (logger `0d22119`, errors `2ae9a64`,
+   audit `0b762c0`); the events here were validated against `2ae9a64`.
+4. APIkit needs `mulesoft-public` (`repository.mulesoft.org`, releases only) for one transitive library.
+5. The `card processor` mock's late answer after a timeout (05) is written by the runtime itself
    (`MULE:SOURCE_RESPONSE_SEND`), outside any handler.
 
 ## Not done yet
@@ -77,5 +73,3 @@ an event, and no stack trace or internal text in a response. The backends plant 
 Of ADR-009: the variants of scenarios 1, 5 and 6 (manual and automatic events, logger without errors,
 errors without logger); CI only builds the three applications, it does not run them, so `check.py` is run
 by hand; `check.py` reads the events, not the whole log, for planted secrets.
-
-The Bruno requests `04b` and `09` assert what the contract says, so they fail while gap 1 exists.
