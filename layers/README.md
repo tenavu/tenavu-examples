@@ -83,8 +83,10 @@ also with a `traceparent` on the request.
 4. APIkit needs `mulesoft-public` (`repository.mulesoft.org`, releases only) for one transitive library.
 5. The `card processor` mock's late answer after a timeout (05) is written by the runtime itself
    (`MULE:SOURCE_RESPONSE_SEND`), outside any handler.
-6. The automatic end of a failed flow has no `http.response.status_code` and says `technical`, also for
-   a 400 or a 404: the logger reads `vars.httpStatus` and `tenavu-errors` sets `vars.tenavuErrorStatus`.
+6. The first run showed the automatic end of a failed flow without `http.response.status_code`, as
+   `technical` also for a 400 or a 404. Fixed in `tenavu-logger` (tenavu/tenavu-logger#44): a second run
+   with that snapshot, the same day, wrote the status on all 34 failed ends, 400, 404, 409 and 422 as
+   `business`.
 
 ## Not done yet
 
