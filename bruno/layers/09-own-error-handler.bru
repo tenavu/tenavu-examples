@@ -17,6 +17,7 @@ headers {
 
 assert {
   res.status: eq 409
+  res.body.code: eq ORD-409
 }
 
 docs {

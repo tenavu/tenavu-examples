@@ -34,7 +34,8 @@ The same requests are in the Bruno collection, `bruno/layers` (environment `laye
 
 ## What `check.py` checks
 
-For each scenario: the status the client gets, how many `error` events each layer wrote, every event
+For each scenario: the status the client gets, the problem's `code` where the scenario sets one (04,
+09), how many `error` events each layer wrote, every event
 valid against `log-event.schema.json` and every error body against `problem.schema.json` (the
 contract commit in `contract.ref`), and no planted secret (key, card number, e-mail) in a response or
 an event, and no stack trace or internal text in a response. The backends plant them on purpose.

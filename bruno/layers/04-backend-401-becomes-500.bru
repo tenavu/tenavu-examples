@@ -28,6 +28,7 @@ body:json {
 
 assert {
   res.status: eq 502
+  res.body.code: eq UPSTREAM_AUTH
 }
 
 docs {

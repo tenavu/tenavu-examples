@@ -1,7 +1,7 @@
 #!/bin/sh
 # Downloads the schemas of tenavu-contract at the commit in layers/contract.ref into .build/contract/
-# (the validation of the events and bodies reads them there). The three connectors point at the same
-# commit of the contract; the commit here is the one this example validates against.
+# (the validation of the events and bodies reads them there). It is the commit this example validates
+# against; each connector pins its own (layers/README.md, gaps).
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 ref=$(cat "$here/contract.ref")

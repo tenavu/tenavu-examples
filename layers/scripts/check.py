@@ -111,9 +111,11 @@ def main():
             problems.append("%d event(s) invalid against log-event.schema.json" % len(broken))
         if status >= 400:
             try:
-                if name in CODES and json.loads(body).get("code") != CODES[name]:
-                    problems.append("the problem has no code %s" % CODES[name])
-                if list(pr.iter_errors(json.loads(body))):
+                got = json.loads(body)
+                code = got.get("code") if isinstance(got, dict) else None
+                if name in CODES and code != CODES[name]:
+                    problems.append("the problem's code is %r, expected %s" % (code, CODES[name]))
+                if list(pr.iter_errors(got)):
                     problems.append("response body invalid against problem.schema.json")
             except ValueError:
                 problems.append("response body is not JSON")
