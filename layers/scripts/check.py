@@ -54,16 +54,13 @@ for _name in ("03-not-found", "04-backend-401", "04b-declined", "05-timeout", "0
               "06b-scatter-different", "07-composite-partial", "09-own-handler"):
     REQUIRED[_name] = THROUGH
 
-# What the contract (section 3) says and the connectors do not do yet, seen on the SNAPSHOTs of
-# 2026-12-09: a 409 or 422 reaches the HTTP connector's caller as MULE:UNKNOWN, and tenavu-errors
-# answers 500. Each entry is the exact result seen today (status, error events): every other check
-# still applies, and any other result is a failure or, when it is the contract's, FIXED.
-GAPS = {
-    "04b-declined": ((502, {"orders-exp-api": 1, "orders-prc-api": 1, "orders-sys-api": 1}),
-                     "a 422 from below is MULE:UNKNOWN and is answered 500 (then 502 above), not 422"),
-    "09-own-handler": ((500, {"orders-exp-api": 2, "orders-prc-api": 1}),
-                       "a 409 from below is MULE:UNKNOWN and is answered 500, with two error events in exp"),
-}
+# What the contract says and the connectors do not do yet: scenario -> ((status, error events), why). Each
+# entry is the exact result seen: every other check still applies, and any other result is a failure or,
+# when it is the contract's, FIXED. None today.
+GAPS = {}
+
+# scenario -> the `code` the client's problem must have.
+CODES = {"04-backend-401": "UPSTREAM_AUTH", "09-own-handler": "ORD-409"}
 
 fails = 0
 
@@ -114,6 +111,8 @@ def main():
             problems.append("%d event(s) invalid against log-event.schema.json" % len(broken))
         if status >= 400:
             try:
+                if name in CODES and json.loads(body).get("code") != CODES[name]:
+                    problems.append("the problem has no code %s" % CODES[name])
                 if list(pr.iter_errors(json.loads(body))):
                     problems.append("response body invalid against problem.schema.json")
             except ValueError:
