@@ -22,7 +22,7 @@
     <http:listener-connection host="0.0.0.0" port="${http.port}"/>
   </http:listener-config>
   <http:request-config name="orders-sys-api" responseTimeout="${sys.timeout.millis}" doc:name="Orders system API">
-    <http:request-connection host="${sys.host}" port="${sys.port}"/>
+    <http:request-connection protocol="${sys.protocol}" host="${sys.host}" port="${sys.port}"/>
   </http:request-config>
   <!-- An ActiveMQ broker, a container of its own in compose.yaml. -->
   <jms:config name="broker" doc:name="Fulfilment broker">

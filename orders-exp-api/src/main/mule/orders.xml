@@ -88,4 +88,19 @@
     </http:request>
   </flow>
 
+
+  <!-- The coverage cases (layers/README.md, "Lab"): passed to the process API under the same name. -->
+  <flow name="lab">
+    <http:listener config-ref="api-listener" path="/lab/{name}" allowedMethods="POST" doc:name="POST /lab/{name}">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <tenavu-logger:log tracePoint="server.start" message="Lab case received" eventName="lab.case_received"
+      businessKey="#['LAB-' ++ attributes.uriParams.name]" doc:name="Log the request"/>
+    <http:request method="POST" config-ref="orders-prc-api" path="#['/lab/' ++ attributes.uriParams.name]" doc:name="Call the process API">
+      <http:headers>#[{client_id: attributes.headers.client_id default 'demo-client'}]</http:headers>
+    </http:request>
+  </flow>
 </mule>

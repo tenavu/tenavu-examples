@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:tenavu-errors="http://tenavu.com/schema/mule/tenavu-errors"
+      xmlns:tenavu-audit="http://tenavu.com/schema/mule/tenavu-audit"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd
+        http://tenavu.com/schema/mule/tenavu-errors http://tenavu.com/schema/mule/tenavu-errors/current/mule-tenavu-errors.xsd
+        http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd">
+
+  <!-- The same small request, once per variant, so that the difference of their times is what the
+       element in it costs. -->
+  <configuration-properties file="app.properties"/>
+  <import file="tenavu/errors-with-logger.xml"/>
+  <tenavu-audit:config name="audit-config"/>
+  <http:listener-config name="api"><http:listener-connection host="0.0.0.0" port="${http.port}"/></http:listener-config>
+  <http:request-config name="self"><http:request-connection host="127.0.0.1" port="${http.port}"/></http:request-config>
+
+  <flow name="baseline">
+    <http:listener config-ref="api" path="/baseline"><http:error-response statusCode="500"/></http:listener>
+    <set-payload value="#[output application/json --- {orderId: 'ORD-1', status: 'OK'}]"/>
+  </flow>
+
+  <flow name="mule-logger">
+    <http:listener config-ref="api" path="/mule-logger"><http:error-response statusCode="500"/></http:listener>
+    <logger level="INFO" message="Order received"/>
+    <set-payload value="#[output application/json --- {orderId: 'ORD-1', status: 'OK'}]"/>
+    <logger level="INFO" message="Order answered"/>
+  </flow>
+
+  <flow name="tenavu-logger">
+    <http:listener config-ref="api" path="/tenavu-logger"><http:error-response statusCode="500"/></http:listener>
+    <tenavu-logger:log tracePoint="server.start" message="Order received"/>
+    <set-payload value="#[output application/json --- {orderId: 'ORD-1', status: 'OK'}]"/>
+    <tenavu-logger:log tracePoint="server.end" message="Order answered"/>
+  </flow>
+
+  <flow name="call">
+    <http:listener config-ref="api" path="/call"><http:error-response statusCode="500"/></http:listener>
+    <http:request method="GET" config-ref="self" path="/baseline"/>
+  </flow>
+
+  <flow name="call-log-request">
+    <http:listener config-ref="api" path="/call-log-request"><http:error-response statusCode="500"/></http:listener>
+    <tenavu-logger:log-request><http:request method="GET" config-ref="self" path="/baseline"/></tenavu-logger:log-request>
+  </flow>
+
+  <flow name="call-mule-logger">
+    <http:listener config-ref="api" path="/call-mule-logger"><http:error-response statusCode="500"/></http:listener>
+    <logger level="INFO" message="Request started"/>
+    <http:request method="GET" config-ref="self" path="/baseline"/>
+    <logger level="INFO" message="Request finished"/>
+  </flow>
+
+  <flow name="audit">
+    <http:listener config-ref="api" path="/audit"><http:error-response statusCode="500"/></http:listener>
+    <set-payload value="#[output application/json --- {orderId: 'ORD-1', status: 'OK'}]"/>
+    <tenavu-audit:audit config-ref="audit-config" action="create" resourceType="order" outcome="success" resourceId="ORD-1"/>
+  </flow>
+
+  <flow name="error-default">
+    <http:listener config-ref="api" path="/error-default"><http:error-response statusCode="500"/></http:listener>
+    <raise-error type="BENCH:FAILED" description="on purpose"/>
+  </flow>
+
+  <flow name="error-tenavu">
+    <http:listener config-ref="api" path="/error-tenavu"><http:error-response statusCode="500"/></http:listener>
+    <raise-error type="BENCH:FAILED" description="on purpose"/>
+    <error-handler><on-error ref="tenavu-errors-on-error"/></error-handler>
+  </flow>
+</mule>

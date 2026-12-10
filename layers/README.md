@@ -56,6 +56,16 @@ an event, and no stack trace or internal text in a response. The backends plant 
 | 08 | the queue consumer fails | 201 (already answered) | sys, prc (consumer) |
 | 09 | the flow's own error handler | 409, `code: ORD-409` | prc, exp |
 
+## Lab: one case per Mule construct
+
+`sh scripts/lab.sh` calls each case through `POST /lab/<case>` (experience), which the process API runs
+(`orders-prc-api/src/main/mule/lab.xml`): `levels`, `foreach`, `parallel-foreach` (502 on purpose),
+`object-store`, `choice-async`, `retry`, `vm`; a scheduler writes a heartbeat. `check.py` does not
+check them: they are there to read the logs. For payloads and headers, start with `tenavu.log.level`
+DEBUG, `tenavu.payload.enabled`, `tenavu.log.headers` and a debug session (`APP_TENAVU_DEBUG_CLIENT__IDS`
+and `APP_TENAVU_DEBUG_UNTIL`; `__` is an underscore). Not covered: database, file, SFTP, SOAP, batch
+and cache (enterprise only), CloudHub.
+
 ## Gaps found (reported, not worked around)
 
 1. A 200 with a partial failure (07) has no official way to write its `error` event: the example builds

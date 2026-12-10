@@ -29,6 +29,8 @@
     <mule-apikit-module.version>1.13.7</mule-apikit-module.version>
     <mule-jms-connector.version>1.10.3</mule-jms-connector.version>
     <activemq.version>5.19.8</activemq.version>
+    <mule-objectstore-connector.version>1.2.5</mule-objectstore-connector.version>
+    <mule-vm-connector.version>2.0.1</mule-vm-connector.version>
   </properties>
 
   <dependencies>
@@ -67,6 +69,24 @@
       <artifactId>activemq-client</artifactId>
       <version>${activemq.version}</version>
     </dependency>
+    <dependency>
+      <groupId>org.mule.connectors</groupId>
+      <artifactId>mule-objectstore-connector</artifactId>
+      <version>${mule-objectstore-connector.version}</version>
+      <classifier>mule-plugin</classifier>
+    </dependency>
+    <dependency>
+      <groupId>org.mule.connectors</groupId>
+      <artifactId>mule-vm-connector</artifactId>
+      <version>${mule-vm-connector.version}</version>
+      <classifier>mule-plugin</classifier>
+    </dependency>
+    <!-- The broker inside the application, for broker.url=vm://... where no broker is reachable (CloudHub). -->
+    <dependency>
+      <groupId>org.apache.activemq</groupId>
+      <artifactId>activemq-broker</artifactId>
+      <version>${activemq.version}</version>
+    </dependency>
   </dependencies>
 
   <build>
@@ -81,6 +101,10 @@
             <sharedLibrary>
               <groupId>org.apache.activemq</groupId>
               <artifactId>activemq-client</artifactId>
+            </sharedLibrary>
+            <sharedLibrary>
+              <groupId>org.apache.activemq</groupId>
+              <artifactId>activemq-broker</artifactId>
             </sharedLibrary>
           </sharedLibraries>
         </configuration>

@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:os="http://www.mulesoft.org/schema/mule/os"
+      xmlns:vm="http://www.mulesoft.org/schema/mule/vm"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+        http://www.mulesoft.org/schema/mule/vm http://www.mulesoft.org/schema/mule/vm/current/mule-vm.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd">
+
+  <!--
+    The coverage cases: one flow per Mule construct, each with events written by hand beside the
+    automatic ones, to read what the connectors write for it. All data is fictitious.
+  -->
+
+  <os:object-store name="lab-store" persistent="false" doc:name="Lab store"/>
+  <vm:config name="lab-queues" doc:name="Lab VM">
+    <vm:queues><vm:queue queueName="lab.work" queueType="TRANSIENT"/></vm:queues>
+  </vm:config>
+
+  <flow name="lab-levels">
+    <http:listener config-ref="api-listener" path="/lab/levels" allowedMethods="POST" doc:name="POST /lab/levels">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <tenavu-logger:log level="TRACE" tracePoint="internal" message="A trace line" eventName="lab.step" doc:name="A trace line"/>
+    <tenavu-logger:log level="DEBUG" tracePoint="internal" message="A debug line" eventName="lab.step" doc:name="A debug line"/>
+    <tenavu-logger:log level="INFO" tracePoint="internal" message="An info line" eventName="lab.step" doc:name="An info line"/>
+    <tenavu-logger:log level="WARN" tracePoint="internal" message="A warn line" eventName="lab.step" doc:name="A warn line"/>
+    <tenavu-logger:log level="ERROR" tracePoint="internal" message="An error line" eventName="lab.step" doc:name="An error line"/>
+    <tenavu-logger:log level="INFO" tracePoint="internal" message="Content and attributes, masked by the policy" eventName="lab.step" content="#[{email: 'ada.lovelace@example.com', card: '4111111111111111', amount: 49.90}]" attributes="#[{'lab.channel': 'web'}]" outcome="payment_declined" processStage="levels_logged" doc:name="Content and attributes, masked by the policy"/>
+    <tenavu-logger:log level="INFO" tracePoint="internal" message="A category of its own" eventName="lab.step" loggerCategory="lab.audit" doc:name="A category of its own"/>
+    <tenavu-logger:log-json tracePoint="internal" message="The event as JSON" target="event" doc:name="As JSON"/>
+    <set-payload value="#[output application/json --- {lab: 'levels', done: true}]" doc:name="Answer"/>
+  </flow>
+
+  <flow name="lab-foreach">
+    <http:listener config-ref="api-listener" path="/lab/foreach" allowedMethods="POST" doc:name="POST /lab/foreach">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <foreach collection="#[['ORD-1', 'ORD-MISSING2', 'ORD-3']]" doc:name="Each order">
+      <tenavu-logger:log level="DEBUG" tracePoint="internal" message="#['Order ' ++ vars.counter]" eventName="lab.step" doc:name="#['Order ' ++ vars.counter]"/>
+      <try doc:name="One order">
+        <http:request method="GET" config-ref="orders-sys-api" path="#['/records/payments/' ++ payload]" doc:name="Read a record"/>
+        <error-handler>
+          <on-error-continue type="HTTP:NOT_FOUND" logException="false" doc:name="Skip it">
+            <tenavu-logger:log level="WARN" tracePoint="internal" message="Order not found, skipped" eventName="lab.step" doc:name="Order not found, skipped"/>
+          </on-error-continue>
+        </error-handler>
+      </try>
+    </foreach>
+    <set-payload value="#[output application/json --- {lab: 'foreach', done: true}]" doc:name="Answer"/>
+  </flow>
+
+  <flow name="lab-parallel-foreach">
+    <http:listener config-ref="api-listener" path="/lab/parallel-foreach" allowedMethods="POST" doc:name="POST /lab/parallel-foreach">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <parallel-foreach collection="#[['ORD-1', 'ORD-MISSING2', 'boom-3']]" doc:name="All at once">
+      <http:request method="GET" config-ref="orders-sys-api" path="#['/records/payments/' ++ payload]" doc:name="Read a record"/>
+    </parallel-foreach>
+    <set-payload value="#[output application/json --- {lab: 'parallel-foreach', done: true}]" doc:name="Answer"/>
+  </flow>
+
+  <flow name="lab-object-store">
+    <http:listener config-ref="api-listener" path="/lab/object-store" allowedMethods="POST" doc:name="POST /lab/object-store">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <os:store key="order" objectStore="lab-store" doc:name="Keep"><os:value>#[output application/json --- {orderId: 'ORD-1'}]</os:value></os:store>
+    <os:contains key="order" objectStore="lab-store" target="there" doc:name="Is it there"/>
+    <tenavu-logger:log-request eventName="lab.store_read" peer="lab-store" doc:name="Timed read">
+      <os:retrieve key="order" objectStore="lab-store" target="kept" doc:name="Read"/>
+    </tenavu-logger:log-request>
+    <try doc:name="A key that is not there">
+      <os:retrieve key="absent" objectStore="lab-store" doc:name="Read nothing"/>
+      <error-handler>
+        <on-error-continue type="OS:KEY_NOT_FOUND" logException="false" doc:name="Expected">
+          <tenavu-logger:log level="WARN" tracePoint="error" message="The key is not in the store" eventName="lab.key_not_found" doc:name="Log it"/>
+        </on-error-continue>
+      </error-handler>
+    </try>
+    <set-payload value="#[output application/json --- {lab: 'object-store', done: true}]" doc:name="Answer"/>
+  </flow>
+
+  <flow name="lab-choice-async">
+    <http:listener config-ref="api-listener" path="/lab/choice-async" allowedMethods="POST" doc:name="POST /lab/choice-async">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <choice doc:name="Which">
+      <when expression="#[true]"><flow-ref name="lab-sub" doc:name="A sub-flow"/></when>
+    </choice>
+    <async doc:name="After the answer">
+      <tenavu-logger:log level="INFO" tracePoint="internal" message="Written from an async scope" eventName="lab.step" doc:name="Written from an async scope"/>
+      <http:request method="GET" config-ref="orders-sys-api" path="/records/loyalty/CUS-1" doc:name="Read a record"/>
+    </async>
+    <set-payload value="#[output application/json --- {lab: 'choice-async', done: true}]" doc:name="Answer"/>
+  </flow>
+
+  <flow name="lab-retry">
+    <http:listener config-ref="api-listener" path="/lab/retry" allowedMethods="POST" doc:name="POST /lab/retry">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <try doc:name="Retry a failing system">
+      <until-successful maxRetries="2" millisBetweenRetries="200" doc:name="Up to three tries">
+        <http:request method="GET" config-ref="orders-sys-api" path="/records/payments/boom-1" doc:name="Read a record"/>
+      </until-successful>
+      <error-handler>
+        <on-error-continue type="ANY" logException="false" doc:name="Gave up">
+          <tenavu-logger:log level="ERROR" tracePoint="error" message="Gave up after the retries" eventName="lab.retries_exhausted" doc:name="Log it"/>
+        </on-error-continue>
+      </error-handler>
+    </try>
+    <set-payload value="#[output application/json --- {lab: 'retry', done: true}]" doc:name="Answer"/>
+  </flow>
+
+  <flow name="lab-vm">
+    <http:listener config-ref="api-listener" path="/lab/vm" allowedMethods="POST" doc:name="POST /lab/vm">
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <vm:publish config-ref="lab-queues" queueName="lab.work" doc:name="Queue the work"/>
+    <set-payload value="#[output application/json --- {lab: 'vm', done: true}]" doc:name="Answer"/>
+  </flow>
+
+  <sub-flow name="lab-sub">
+    <tenavu-logger:log level="DEBUG" tracePoint="internal" message="Inside the sub-flow" eventName="lab.step" doc:name="Inside the sub-flow"/>
+  </sub-flow>
+
+  <flow name="lab-vm-consumer">
+    <vm:listener config-ref="lab-queues" queueName="lab.work" doc:name="Work"/>
+    <tenavu-logger:log level="INFO" tracePoint="internal" message="Work taken from the VM queue" eventName="lab.step" doc:name="Work taken from the VM queue"/>
+  </flow>
+
+  <flow name="lab-heartbeat">
+    <scheduler doc:name="Every ten minutes">
+      <scheduling-strategy><fixed-frequency frequency="10" timeUnit="MINUTES" startDelay="1"/></scheduling-strategy>
+    </scheduler>
+    <tenavu-logger:log level="INFO" tracePoint="internal" message="Heartbeat" eventName="lab.step" doc:name="Heartbeat"/>
+  </flow>
+</mule>

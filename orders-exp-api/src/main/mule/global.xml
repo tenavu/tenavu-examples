@@ -20,7 +20,7 @@
     <http:listener-connection host="0.0.0.0" port="${http.port}"/>
   </http:listener-config>
   <http:request-config name="orders-prc-api" responseTimeout="${prc.timeout.millis}" doc:name="Orders process API">
-    <http:request-connection host="${prc.host}" port="${prc.port}"/>
+    <http:request-connection protocol="${prc.protocol}" host="${prc.host}" port="${prc.port}"/>
   </http:request-config>
   <apikit:config name="orders-config" api="api/orders-exp-api.raml" outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus" doc:name="APIkit"/>
 </mule>
