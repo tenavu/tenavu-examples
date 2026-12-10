@@ -112,6 +112,65 @@
     </plugins>
   </build>
 
+  <profiles>
+    <!-- CloudHub 2.0, through layers/scripts/deploy-cloudhub.sh. The credential is the server
+         "anypoint-exchange-v3" of the Maven settings passed to it; none is in this repository. -->
+    <profile>
+      <id>cloudhub</id>
+      <distributionManagement>
+        <repository>
+          <id>anypoint-exchange-v3</id>
+          <url>https://maven.anypoint.mulesoft.com/api/v3/organizations/${anypoint.org}/maven</url>
+        </repository>
+      </distributionManagement>
+      <repositories>
+        <repository>
+          <id>anypoint-exchange-v3</id>
+          <url>https://maven.anypoint.mulesoft.com/api/v3/maven</url>
+        </repository>
+      </repositories>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.mule.tools.maven</groupId>
+            <artifactId>mule-maven-plugin</artifactId>
+            <configuration>
+              <cloudhub2Deployment>
+                <uri>https://anypoint.mulesoft.com</uri>
+                <provider>MC</provider>
+                <server>anypoint-exchange-v3</server>
+                <businessGroupId>${anypoint.org}</businessGroupId>
+                <environment>Sandbox</environment>
+                <target>Cloudhub-US-East-2</target>
+                <muleVersion>4.9.17</muleVersion>
+                <releaseChannel>LTS</releaseChannel>
+                <javaVersion>17</javaVersion>
+                <applicationName>${cloudhub.application}</applicationName>
+                <replicas>1</replicas>
+                <vCores>0.1</vCores>
+                <properties>
+                  <tenavu.environment.name>cloudhub</tenavu.environment.name>
+                  <tenavu.log.level>DEBUG</tenavu.log.level>
+                  <tenavu.payload.enabled>true</tenavu.payload.enabled>
+                  <tenavu.log.headers>content-type,client_id</tenavu.log.headers>
+                  <tenavu.debug.client_ids>demo-client</tenavu.debug.client_ids>
+                  <tenavu.debug.until>${cloudhub.debug.until}</tenavu.debug.until>
+                  <sys.protocol>HTTPS</sys.protocol>
+                  <sys.host>${cloudhub.sys.host}</sys.host>
+                  <sys.port>443</sys.port>
+                  <broker.url>vm://fulfilment?broker.persistent=false&amp;broker.useJmx=false</broker.url>
+                </properties>
+                <deploymentSettings>
+                  <generateDefaultPublicUrl>true</generateDefaultPublicUrl>
+                </deploymentSettings>
+              </cloudhub2Deployment>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+
   <repositories>
     <repository>
       <id>mulesoft-releases</id>

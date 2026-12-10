@@ -2,6 +2,8 @@
 """Reads CloudHub 2.0 with the Connected App of the Maven credential (BRUNOSOUZAS_TRIAL_ANYPOINT_PASSWORD,
 `<client id>~?~<secret>`, given by `with-secrets trial --`). Prints no credential and no token.
   cloudhub.py org                    the organisation, its environments and vCores
+  cloudhub.py org-id                 the organisation's id, alone
+  cloudhub.py url <app>              the public URL of a deployment, alone
   cloudhub.py apps                   the deployments of the environment, with status and public URL
   cloudhub.py logs <app> <file>      the application's log, oldest first, into <file>
 """
@@ -45,6 +47,9 @@ def deployments(token, org, env):
 
 def main(command, *args):
     token, org = login()
+    if command == "org-id":
+        print(org)
+        return
     envs, env = environment(token, org)
     if command == "org":
         info = call("/accounts/api/organizations/%s" % org, token)
@@ -55,6 +60,11 @@ def main(command, *args):
         return
     base = deployments(token, org, env)
     items = call(base, token).get("items", [])
+    if command == "url":
+        item = next(i for i in items if i["name"] == args[0])
+        full = call("%s/%s" % (base, item["id"]), token)
+        print(full["target"]["deploymentSettings"]["http"]["inbound"]["publicUrl"])
+        return
     if command == "apps":
         for item in items:
             full = call("%s/%s" % (base, item["id"]), token)
