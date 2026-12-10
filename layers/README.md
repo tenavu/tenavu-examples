@@ -64,7 +64,13 @@ an event, and no stack trace or internal text in a response. The backends plant 
 check them: they are there to read the logs. For payloads and headers, start with `tenavu.log.level`
 DEBUG, `tenavu.payload.enabled`, `tenavu.log.headers` and a debug session (`APP_TENAVU_DEBUG_CLIENT__IDS`
 and `APP_TENAVU_DEBUG_UNTIL`; `__` is an underscore). Not covered: database, file, SFTP, SOAP, batch
-and cache (enterprise only), CloudHub.
+and cache (enterprise only).
+
+`scripts/deploy-cloudhub.sh` runs the three applications on CloudHub 2.0 and
+`scripts/cloudhub.py logs <app> <file>` downloads their logs. Run on 2026-12-10 (Mule 4.9.17): the 12
+scenarios and the lab cases answered as on CE. Two differences: CloudHub's ingress answers 411 to a
+`POST` with neither a body nor a `Content-Length`, before the application; and no event had `trace_id`,
+also with a `traceparent` on the request.
 
 ## Gaps found (reported, not worked around)
 
@@ -77,6 +83,8 @@ and cache (enterprise only), CloudHub.
 4. APIkit needs `mulesoft-public` (`repository.mulesoft.org`, releases only) for one transitive library.
 5. The `card processor` mock's late answer after a timeout (05) is written by the runtime itself
    (`MULE:SOURCE_RESPONSE_SEND`), outside any handler.
+6. The automatic end of a failed flow has no `http.response.status_code` and says `technical`, also for
+   a 400 or a 404: the logger reads `vars.httpStatus` and `tenavu-errors` sets `vars.tenavuErrorStatus`.
 
 ## Not done yet
 

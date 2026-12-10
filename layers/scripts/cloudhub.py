@@ -15,6 +15,7 @@ import urllib.request
 
 HOST = "https://anypoint.mulesoft.com"
 ENVIRONMENT = os.environ.get("CLOUDHUB_ENVIRONMENT", "Sandbox")
+LOG_LIMIT = 1000
 
 
 def call(path, token=None, body=None):
@@ -76,20 +77,16 @@ def main(command, *args):
     item = next(i for i in items if i["name"] == name)
     full = call("%s/%s" % (base, item["id"]), token)
     spec = full["desiredVersion"]
-    lines, page = {}, 0
-    while True:
-        query = urllib.parse.urlencode({"length": 200, "offset": page * 200, "descending": "false"})
-        batch = call("%s/%s/specs/%s/logs?%s" % (base, item["id"], spec, query), token)
-        batch = batch.get("data", batch) if isinstance(batch, dict) else batch
-        new = {(e.get("timestamp"), e.get("logger"), e.get("message")): e for e in batch}
-        if not set(new) - set(lines):
-            break
-        lines.update(new)
-        page += 1
+    # The API ignores `offset`, so one request asks for more lines than the test writes.
+    query = urllib.parse.urlencode({"length": LOG_LIMIT, "descending": "false"})
+    batch = call("%s/%s/specs/%s/logs?%s" % (base, item["id"], spec, query), token)
+    batch = batch.get("data", batch) if isinstance(batch, dict) else batch
+    if len(batch) >= LOG_LIMIT:
+        print("warning: the log has", LOG_LIMIT, "lines or more, and was cut")
+    lines = sorted(batch, key=lambda e: e.get("timestamp", 0))
     with open(path, "w") as out:
-        for e in sorted(lines.values(), key=lambda e: e.get("timestamp", 0)):
-            out.write("%-5s %s %s: %s\n" % (e.get("logLevel", ""), e.get("timestamp"),
-                                           e.get("logger", ""), e.get("message", "")))
+        for e in lines:
+            out.write("%-5s %s %s\n" % (e.get("logLevel", ""), e.get("timestamp"), e.get("message", "")))
     print(len(lines), "lines in", path)
 
 
