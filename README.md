@@ -8,14 +8,15 @@ Anypoint Studio or open it in Anypoint Code Builder.
 |---|---|---|
 | [`tenavu-logger`](https://github.com/tenavu/tenavu-logger) | One line of JSON per event, with sensitive data masked | [`payments-api.xml`](src/main/mule/payments-api.xml), [`impl/`](src/main/mule/impl), [`tenavu/policy.yaml`](src/main/resources/tenavu/policy.yaml) |
 | [`tenavu-errors`](https://github.com/tenavu/tenavu-errors) | One error handler: every failure answers an RFC 9457 problem and writes one `error` event | [`common/error-handler.xml`](src/main/mule/common/error-handler.xml), [`tenavu/errors.yaml`](src/main/resources/tenavu/errors.yaml) |
-| [`tenavu-audit`](https://github.com/tenavu/tenavu-audit) | Who did what to which record, and the outcome | [`impl/payments.xml`](src/main/mule/impl/payments.xml) |
+| [`tenavu-audit`](https://github.com/tenavu/tenavu-audit) | Who did what to which record, and the outcome | [`impl/payments.xml`](src/main/mule/impl/payments.xml), [`impl/transfers.xml`](src/main/mule/impl/transfers.xml) |
 
 All data is fictitious. The card processor, the bank, the database and the queue run inside the
 application, so there is nothing to install beside it.
 
 ## Import and run
 
-Needs Mule 4.9 or later and Java 17.
+Needs Mule 4.9 or later and Java 17. From the command line, also Maven 3.9 (the Mule plugins do not
+work with 3.10).
 
 ```bash
 git clone https://github.com/tenavu/tenavu-examples.git
@@ -51,12 +52,12 @@ request for each case below.
 | `payments/processor-timeout` | 504 | A backend that does not answer in time |
 | `settlements/settle` | 200 or 204 | A payment taken off the queue, or an empty queue |
 | `transfers/bank-transfer` | 202 | A SOAP call; United Kingdom bank data masked |
-| `transfers/rejected-transfer` | 422 `TRF-422` | A SOAP fault; its reason, which names the account, is in no answer and no event |
+| `transfers/rejected-transfer` | 422 `TRF-422` | A SOAP fault that is a refusal, audit `denied`; its reason, which names the account, is in no answer and no event |
 | `transfers/reconciliation-*` | 202, 200 or 404 | A file written and read back |
 | `other/secrets`, `other/large-body` | 202 | Secrets removed; an event that is too large |
 | `other/what-can-pass` | 202 | **What masking does not catch.** Read it before relying on masking |
 
-Every error answers the same shape:
+Every error answers the same shape (`code` only when the error's row in `errors.yaml` has one):
 
 ```json
 {
@@ -97,7 +98,9 @@ bruno/                     the requests
 1. Copy the three `com.tenavu` dependencies and the `central-snapshots` repository from
    [`pom.xml`](pom.xml). Mind the names: `tenavu-logger-connector`, `tenavu-errors-connector` (with an
    *s*) and `tenavu-audit-connector`. There is no release yet, only `1.0.0-SNAPSHOT`.
-2. Set `tenavu.environment.name` in your properties: without it the application does not deploy.
+2. Copy the `tenavu` properties of [`config.yaml`](src/main/resources/properties/config.yaml) and
+   [`config-local.yaml`](src/main/resources/properties/config-local.yaml), and put your values: step 4
+   reads them, and without `tenavu.environment.name` the application does not deploy.
 3. Copy [`common/error-handler.xml`](src/main/mule/common/error-handler.xml), and give each listener
    the `http:error-response` block of [`payments-api.xml`](src/main/mule/payments-api.xml).
 4. Add the `tenavu-logger:config` and `tenavu-audit:config` of

@@ -1,5 +1,6 @@
 # The application's rows of the error table of tenavu-errors. They win over its default table, which
-# already covers APIkit's errors, timeouts (504), refused connections (503) and failed backends (502).
+# already covers APIkit's errors and, for HTTP, timeouts (504), refused connections (503) and failed
+# backends (502).
 tenavu_errors: 1
 rows:
   PAYMENT:DECLINED:
@@ -14,12 +15,23 @@ rows:
     title: Duplicate payment
     detail: A payment with this orderId was already received.
     code: PAY-409
-  WSC:SOAP_FAULT:
+  TRANSFER:REJECTED:
     status: 422
     slug: transfer-rejected
     title: Transfer rejected
     detail: The bank rejected the transfer.
     code: TRF-422
+  # The SOAP connector's own types are not in the default table: without these rows they answer 500.
+  WSC:SOAP_FAULT:
+    status: 502
+    slug: upstream-error
+    title: Upstream error
+    detail: The bank's service failed.
+  WSC:CANNOT_DISPATCH:
+    status: 503
+    slug: upstream-unavailable
+    title: Upstream unavailable
+    detail: The bank cannot be reached.
   FILE:ILLEGAL_PATH:
     status: 404
     slug: no-reconciliation-file

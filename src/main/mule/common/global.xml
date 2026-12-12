@@ -47,7 +47,11 @@
   </http:request-config>
   <wsc:config name="bank" doc:name="Bank transfers service">
     <wsc:connection wsdlLocation="wsdl/bank.wsdl" service="TransferService" port="TransferPort"
-      address="http://${processor.host}:${processor.port}/bank/transfers"/>
+      address="http://${processor.host}:${processor.port}/bank/transfers">
+      <wsc:custom-transport-configuration>
+        <wsc:default-http-transport-configuration timeout="${processor.timeout.response}"/>
+      </wsc:custom-transport-configuration>
+    </wsc:connection>
   </wsc:config>
   <!-- H2 in memory: the table is created by the first connection and lost when the application stops. -->
   <db:config name="payments-db" doc:name="Payments database">

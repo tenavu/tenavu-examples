@@ -281,12 +281,58 @@
       <munit-tools:assert-that doc:name="The fault's code, as rpc.status_code"
         expression="#[do { var c = vars.byName.'transfers.transfer_submitted'[1] --- [c.'error.type', c.'rpc.system.name', c.'rpc.status_code'] }]"
         is="#[MunitTools::equalTo(['WSC:SOAP_FAULT', 'soap', 'Client'])]"/>
-      <munit-tools:assert-that doc:name="No exception.message on the error event: it would repeat the reason"
-        expression="#[[vars.events[-2].'error.type', vars.events[-2].'exception.message']]" is="#[MunitTools::equalTo(['WSC:SOAP_FAULT', null])]"/>
+      <munit-tools:assert-that doc:name="The error event has the application's error"
+        expression="#[vars.events[-2].'error.type']" is="#[MunitTools::equalTo('TRANSFER:REJECTED')]"/>
       <munit-tools:assert-that doc:name="The answer" expression="#[[vars.events[-1].'http.response.status_code', vars.events[-1].'tenavu.outcome']]"
         is="#[MunitTools::equalTo([422, 'failure'])]"/>
       <munit-tools:assert-that doc:name="Neither the reason nor the detail, which name the account"
         expression="#[['GB82WEST12345698765432', 'is closed', 'account-closed-internal-note'] filter (vars.text contains $)]" is="#[MunitTools::equalTo([])]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="transfer-bank-service-fails" description="A SOAP fault that is not a refusal: 502, audited as a failure">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="payments-api-main"/>
+      <munit:enable-flow-source value="post:\transfers:application\json:payments-api-config"/>
+      <munit:enable-flow-source value="bank-mock-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <set-variable variableName="path" value="/api/transfers"/>
+      <set-variable variableName="marker" value="TRANSFER-FAULT"/>
+      <set-variable variableName="body" value="#[output application/json --- {
+          transferId: 'TRANSFER-FAULT', amount: 100, currency: 'GBP', simulate: 'error', payee: {iban: 'GB82WEST12345698765432'}}]"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that doc:name="The problem tenavu-errors answered" expression="#[[vars.response, vars.answer.body.status, vars.answer.body.code]]" is="#[MunitTools::equalTo([502, 502, null])]"/>
+      <munit-tools:assert-that doc:name="The audit trail: the bank refused nothing" expression="#[vars.audit]" is="#[MunitTools::equalTo([['submit', 'transfer', 'TRANSFER-FAULT', 'failure', 'synthetic-client-1']])]"/>
+    </munit:validation>
+  </munit:test>
+
+  <munit:test name="transfer-bank-unreachable" description="The bank cannot be reached: 503, audited as a failure">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="payments-api-main"/>
+      <munit:enable-flow-source value="post:\transfers:application\json:payments-api-config"/>
+    </munit:enable-flow-sources>
+    <munit:behavior>
+      <munit-tools:mock-when processor="wsc:consume" doc:name="The bank refuses the connection">
+        <munit-tools:then-return>
+          <munit-tools:error typeId="WSC:CANNOT_DISPATCH"/>
+        </munit-tools:then-return>
+      </munit-tools:mock-when>
+    </munit:behavior>
+    <munit:execution>
+      <set-variable variableName="path" value="/api/transfers"/>
+      <set-variable variableName="marker" value="TRANSFER-UNREACHABLE"/>
+      <set-variable variableName="body" value="#[output application/json --- {
+          transferId: 'TRANSFER-UNREACHABLE', amount: 100, currency: 'GBP', simulate: 'accepted', payee: {iban: 'GB82WEST12345698765432'}}]"/>
+      <flow-ref name="post-to-app"/>
+      <flow-ref name="read-lines"/>
+    </munit:execution>
+    <munit:validation>
+      <munit-tools:assert-that doc:name="The problem tenavu-errors answered" expression="#[[vars.response, vars.answer.body.status, vars.answer.body.code]]" is="#[MunitTools::equalTo([503, 503, null])]"/>
+      <munit-tools:assert-that doc:name="The audit trail: the bank refused nothing" expression="#[vars.audit]" is="#[MunitTools::equalTo([['submit', 'transfer', 'TRANSFER-UNREACHABLE', 'failure', 'synthetic-client-1']])]"/>
     </munit:validation>
   </munit:test>
 

@@ -26,16 +26,24 @@
       <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="submit" resourceType="transfer" outcome="success"
         resourceId="#[vars.request.transferId]" businessKey="#[vars.request.transferId]" clientId="#[vars.clientId]" doc:name="Audit: accepted"/>
       <error-handler>
-        <on-error-propagate type="WSC:SOAP_FAULT" logException="false" doc:name="Rejected by the bank">
+        <!-- A SOAP fault alone is not a refusal: a broken service answers one too. The bank's own element says it is. -->
+        <on-error-continue type="WSC:SOAP_FAULT" logException="false" doc:name="Rejected by the bank"
+          when="#[(error.errorMessage.payload.detail default '') contains 'TransferRejected']">
           <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="submit" resourceType="transfer" outcome="denied"
             resourceId="#[vars.request.transferId]" businessKey="#[vars.request.transferId]" clientId="#[vars.clientId]" doc:name="Audit: denied"/>
-        </on-error-propagate>
+          <set-variable variableName="rejected" value="#[true]" doc:name="Remember it"/>
+        </on-error-continue>
         <on-error-propagate type="ANY" logException="false" doc:name="Failed">
           <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="submit" resourceType="transfer" outcome="failure"
             resourceId="#[vars.request.transferId]" businessKey="#[vars.request.transferId]" clientId="#[vars.clientId]" doc:name="Audit: failed"/>
         </on-error-propagate>
       </error-handler>
     </try>
+    <choice doc:name="Rejected?">
+      <when expression="#[vars.rejected default false]">
+        <raise-error type="TRANSFER:REJECTED" description="The bank rejected the transfer." doc:name="Refuse the transfer"/>
+      </when>
+    </choice>
     <set-variable variableName="httpStatus" value="#[202]" doc:name="202"/>
     <set-payload value="#[output application/json --- {transferId: vars.request.transferId, status: 'ACCEPTED'}]" doc:name="Answer"/>
   </sub-flow>

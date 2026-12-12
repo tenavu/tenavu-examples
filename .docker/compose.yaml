@@ -1,6 +1,7 @@
 # Optional: the example on Mule CE, with no Studio and no licence. From the project's folder:
 #   mvn clean package
 #   docker compose -f .docker/compose.yaml up --build
+name: tenavu-examples
 services:
   payments-app:
     # Mule CE 4.9.0 has no native launcher for Linux on ARM: on Apple Silicon this runs emulated.

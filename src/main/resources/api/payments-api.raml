@@ -18,6 +18,9 @@ types:
       detail?: string
       code?: string
       correlationId?: string
+      origin?:
+        type: string
+        description: The application where the failure began.
   Payment:
     type: object
     properties:
@@ -76,7 +79,7 @@ types:
         pattern: ^[A-Z]{3}$
       simulate?:
         description: What the simulated bank does.
-        enum: [accepted, rejected]
+        enum: [accepted, rejected, error]
       payer?:
         type: object
         properties:
@@ -147,6 +150,11 @@ traits:
         body:
           application/problem+json:
             type: Problem
+      503:
+        description: The card processor cannot be reached.
+        body:
+          application/problem+json:
+            type: Problem
       504:
         description: The card processor did not answer in time.
         body:
@@ -176,6 +184,21 @@ traits:
           type: TransferStatus
       422:
         description: The bank rejected it.
+        body:
+          application/problem+json:
+            type: Problem
+      502:
+        description: The bank's service failed.
+        body:
+          application/problem+json:
+            type: Problem
+      503:
+        description: The bank cannot be reached.
+        body:
+          application/problem+json:
+            type: Problem
+      504:
+        description: The bank did not answer in time.
         body:
           application/problem+json:
             type: Problem

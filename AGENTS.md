@@ -15,7 +15,7 @@ Approver: brunosouzas
 Docs: README.md, AGENTS.md; external: brain vault 10-personal/projects/mulesoft/tenavu/
 Article: none
 
-- Build and test: `mvn clean verify`
+- Build and test: `mvn clean verify`, with Maven 3.9, Java 17 and a settings file that has public repositories only (`-s <file>`)
 - Run locally: Studio, Code Builder, or `.docker/` (README, "Mule Community Edition"); then the `bruno` collection, environment `local`
 - Deliver and verify: not applicable (nothing is released from here)
 
