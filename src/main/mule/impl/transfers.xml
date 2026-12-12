@@ -26,7 +26,8 @@
       <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="submit" resourceType="transfer" outcome="success"
         resourceId="#[vars.request.transferId]" businessKey="#[vars.request.transferId]" clientId="#[vars.clientId]" doc:name="Audit: accepted"/>
       <error-handler>
-        <!-- A SOAP fault alone is not a refusal: a broken service answers one too. The bank's own element says it is. -->
+        <!-- A SOAP fault alone is not a refusal: a broken service answers one too. This one is
+          when its detail has the bank's TransferRejected element (here, a text search). -->
         <on-error-continue type="WSC:SOAP_FAULT" logException="false" doc:name="Rejected by the bank"
           when="#[(error.errorMessage.payload.detail default '') contains 'TransferRejected']">
           <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="submit" resourceType="transfer" outcome="denied"

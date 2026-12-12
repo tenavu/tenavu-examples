@@ -1,5 +1,5 @@
 # The application's rows of the error table of tenavu-errors. They win over its default table, which
-# already covers APIkit's errors and, for HTTP, timeouts (504), refused connections (503) and failed
+# already covers APIkit's errors, timeouts (504), refused connections (503) and failed HTTP
 # backends (502).
 tenavu_errors: 1
 rows:
@@ -21,7 +21,7 @@ rows:
     title: Transfer rejected
     detail: The bank rejected the transfer.
     code: TRF-422
-  # The SOAP connector's own types are not in the default table: without these rows they answer 500.
+  # These two SOAP types are not in the default table (WSC:TIMEOUT is): without a row they answer 500.
   WSC:SOAP_FAULT:
     status: 502
     slug: upstream-error
