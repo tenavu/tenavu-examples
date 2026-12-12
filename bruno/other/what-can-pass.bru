@@ -11,6 +11,7 @@ post {
 }
 
 headers {
+  client_id: synthetic-client-1
   Authorization: Bearer synthetic-token-123456789
 }
 
@@ -26,7 +27,6 @@ assert {
 }
 
 docs {
-  The limits the connector's README states: a secret held as text inside a string, a card number glued
-  to other digits and a name that only contains a floor name (newPassword) CAN appear in the log.
-  See it here before relying on masking.
+  Two limits the logger's README states: a card number glued to other digits and a name that only
+  contains a floor name (newPassword) appear in the log. See it here before relying on masking.
 }

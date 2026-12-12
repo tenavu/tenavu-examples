@@ -1,0 +1,20 @@
+# Optional: the example on Mule CE, with no Studio and no licence. From the project's folder:
+#   mvn clean package
+#   docker compose -f .docker/compose.yaml up --build
+name: tenavu-examples
+services:
+  payments-app:
+    # Mule CE 4.9.0 has no native launcher for Linux on ARM: on Apple Silicon this runs emulated.
+    platform: linux/amd64
+    build:
+      context: ..
+      dockerfile: .docker/Dockerfile
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:${PAYMENTS_PORT:-8081}:8081"
+    # Runtime properties: they win over src/main/resources/properties. Add a line for any other key.
+    command:
+      - "-M-Dtenavu.log.level=${TENAVU_LOG_LEVEL:-INFO}"
+      # A demonstration key only: a real one comes from your secret store.
+      - "-M-Dtenavu.policy.hash_key=${TENAVU_HASH_KEY:-demo-only-key}"

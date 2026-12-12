@@ -1,0 +1,241 @@
+#%RAML 1.0
+title: Payments API
+version: v1
+baseUri: http://localhost:8081/api
+mediaType: application/json
+description: |
+  The example API of the tenavu connectors. All data is fictitious: 4111111111111111 is a published
+  test card number.
+
+types:
+  Problem:
+    description: The answer of every failure (RFC 9457), written by tenavu-errors.
+    type: object
+    properties:
+      type: string
+      title: string
+      status: integer
+      detail?: string
+      code?: string
+      correlationId?: string
+      origin?:
+        type: string
+        description: The application where the failure began.
+  Payment:
+    type: object
+    properties:
+      orderId:
+        type: string
+        minLength: 1
+        maxLength: 64
+      amount:
+        type: number
+        minimum: 0.01
+      currency:
+        type: string
+        pattern: ^[A-Z]{3}$
+      simulate?:
+        description: What the simulated card processor does.
+        enum: [approved, declined, error, timeout]
+      customerReference?: string
+      card:
+        type: object
+        properties:
+          number: string
+          expiry: string
+          cvv: string
+          holderName: string
+      customer?:
+        type: object
+        properties:
+          email?: string
+          phone?: string
+          postcode?: string
+    example:
+      orderId: ORDER-1001
+      amount: 25.5
+      currency: GBP
+      simulate: approved
+      customerReference: CUST-SYNTHETIC-77
+      card: { number: "4111111111111111", expiry: "12/30", cvv: "987", holderName: Jane Example }
+      customer: { email: jane.example@example.com, phone: "+447700900123", postcode: ZZ1 1ZZ }
+  PaymentStatus:
+    type: object
+    properties:
+      orderId: string
+      status: string
+    example: { orderId: ORDER-1001, status: APPROVED }
+  Transfer:
+    type: object
+    properties:
+      transferId:
+        type: string
+        minLength: 1
+      amount:
+        type: number
+        minimum: 0.01
+      currency:
+        type: string
+        pattern: ^[A-Z]{3}$
+      simulate?:
+        description: What the simulated bank does.
+        enum: [accepted, rejected, error]
+      payer?:
+        type: object
+        properties:
+          sortCode?: string
+          accountNumber?: string
+          nino?: string
+      payee:
+        type: object
+        properties:
+          iban: string
+      reference?: string
+    example:
+      transferId: TRANSFER-2001
+      amount: 100
+      currency: GBP
+      payer: { sortCode: 00-00-00, accountNumber: "00000000", nino: AB123456C }
+      payee: { iban: GB82WEST12345698765432 }
+      reference: rent
+  TransferStatus:
+    type: object
+    properties:
+      transferId: string
+      status: string
+    example: { transferId: TRANSFER-2001, status: ACCEPTED }
+
+traits:
+  traced:
+    headers:
+      client_id?:
+        type: string
+        description: The client application; the logger and the audit record it.
+      X-Correlation-ID?:
+        type: string
+        description: Kept on every event and answered in every problem; generated when absent.
+  problems:
+    responses:
+      400:
+        body:
+          application/problem+json:
+            type: Problem
+      500:
+        body:
+          application/problem+json:
+            type: Problem
+
+/payments:
+  post:
+    description: Takes a card payment; an approved one waits on a queue for settlement.
+    is: [traced, problems]
+    body:
+      type: Payment
+    responses:
+      201:
+        body:
+          type: PaymentStatus
+      402:
+        description: The card processor declined it.
+        body:
+          application/problem+json:
+            type: Problem
+      409:
+        description: The orderId was already received.
+        body:
+          application/problem+json:
+            type: Problem
+      502:
+        description: The card processor failed.
+        body:
+          application/problem+json:
+            type: Problem
+      503:
+        description: The card processor cannot be reached.
+        body:
+          application/problem+json:
+            type: Problem
+      504:
+        description: The card processor did not answer in time.
+        body:
+          application/problem+json:
+            type: Problem
+
+/settlements:
+  post:
+    description: Settles the oldest approved payment.
+    is: [traced, problems]
+    responses:
+      200:
+        body:
+          type: PaymentStatus
+      204:
+        description: No payment waits for settlement.
+
+/transfers:
+  post:
+    description: Sends a bank transfer to the bank's SOAP service.
+    is: [traced, problems]
+    body:
+      type: Transfer
+    responses:
+      202:
+        body:
+          type: TransferStatus
+      422:
+        description: The bank rejected it.
+        body:
+          application/problem+json:
+            type: Problem
+      502:
+        description: The bank's service failed.
+        body:
+          application/problem+json:
+            type: Problem
+      503:
+        description: The bank cannot be reached.
+        body:
+          application/problem+json:
+            type: Problem
+      504:
+        description: The bank did not answer in time.
+        body:
+          application/problem+json:
+            type: Problem
+
+/reconciliations:
+  post:
+    description: Keeps a reconciliation file.
+    is: [traced, problems]
+    body:
+      text/csv:
+        type: string
+    responses:
+      202:
+        body:
+          type: object
+  /latest:
+    get:
+      description: Reads the last reconciliation file back.
+      is: [traced, problems]
+      responses:
+        200:
+          body:
+            text/csv:
+              type: string
+        404:
+          description: No file was received yet.
+          body:
+            application/problem+json:
+              type: Problem
+
+/notes:
+  post:
+    description: Logs any JSON object you send, to see what the data policy masks.
+    is: [traced, problems]
+    body:
+      type: object
+    responses:
+      202:
+        body:
+          type: object

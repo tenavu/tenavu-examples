@@ -1,8 +1,8 @@
 # tenavu-examples: project context
 
-Example Mule 4 applications that exercise the tenavu connectors before and after their releases.
-`payments-app/` (the logger alone) and `orders-exp-api/`, `orders-prc-api/`, `orders-sys-api/` (the
-three connectors together; see `layers/README.md`). `bench/` times the connectors (`bench/README.md`).
+One Mule 4 application, at the root of the repository, that shows `tenavu-logger`, `tenavu-errors`
+and `tenavu-audit` together. Its reader is a Mule developer who imports it into Anypoint Studio or
+Anypoint Code Builder.
 
 Stack: Mule 4, Java 17, Maven, MUnit, Docker, GitHub Actions
 Standards: none
@@ -15,16 +15,17 @@ Approver: brunosouzas
 Docs: README.md, AGENTS.md; external: brain vault 10-personal/projects/mulesoft/tenavu/
 Article: none
 
-- Build: `sh scripts/install-connector.sh`, then `mvn -f payments-app/pom.xml clean verify`
-- Test: the build, then `sh scripts/check-no-ee.sh`; the Bruno collection against a running app; for the layers, `sh layers/scripts/fetch-contract.sh` and `uv run --with jsonschema python layers/scripts/check.py` after `scenarios.sh`
-- Run locally: `docker compose up --build` after the build; the three layers: `sh layers/scripts/build.sh`, then `docker compose -f layers/compose.yaml up --build -d` and `sh layers/scripts/scenarios.sh`
+- Build and test: `mvn clean verify`, with Maven 3.9, Java 17 and a settings file that has public repositories only (`-s <file>`)
+- Run locally: Studio, Code Builder, or `.docker/` (README, "Mule Community Edition"); then the `bruno` collection, environment `local`
 - Deliver and verify: not applicable (nothing is released from here)
 
 ## Rules for this repository
 
+- It stays one importable Mule project: no second application, no shell script, nothing at the root
+  that a Mule project does not have, apart from `bruno/` and `.docker/`. Labs, benchmarks and
+  applications that only test the connectors go to
+  [`tenavu-tests`](https://github.com/tenavu/tenavu-tests).
 - Mule CE only: public repositories, no credential, no licence, no enterprise element or artifact.
-  `scripts/check-no-ee.sh` is part of the checks. The Maven settings in `.mvn/` have no server.
+  CI checks it.
 - Fictitious data only, and only published test card numbers.
-- No secret in the repository: the hash key and the CloudHub credential come from outside.
-- `connector.ref` is the `tenavu-logger` commit under test; moving it is its own change, with the
-  scenarios run again.
+- No secret in the repository: the hash key comes from outside.

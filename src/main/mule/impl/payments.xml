@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:jms="http://www.mulesoft.org/schema/mule/jms"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:tenavu-audit="http://tenavu.com/schema/mule/tenavu-audit"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+        http://www.mulesoft.org/schema/mule/jms http://www.mulesoft.org/schema/mule/jms/current/mule-jms.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd
+        http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd">
+
+  <sub-flow name="process-payment" doc:description="Keeps the payment, charges the card and queues the payment for settlement. Called by POST /payments.">
+    <set-variable variableName="request" value="#[payload]" doc:name="Keep the request"/>
+    <flow-ref name="keep-payment" doc:name="Keep it as pending"/>
+    <flow-ref name="charge-card" doc:name="Charge the card"/>
+    <!-- No log-request around this call: the connector logs it by itself (tenavu.trace.calls.enabled). -->
+    <db:update config-ref="payments-db" target="approved" doc:name="Mark it approved">
+      <db:sql><![CDATA[UPDATE payments SET status = 'APPROVED' WHERE order_id = :orderId]]></db:sql>
+      <db:input-parameters>#[{orderId: vars.request.orderId}]</db:input-parameters>
+    </db:update>
+    <tenavu-logger:log-request eventName="payments.settlement_queued" message="Payment queued for settlement" peer="settlement"
+      processStage="settlement_queued" doc:name="Log the publish">
+      <jms:publish config-ref="settlement-queue" destination="${settlement.queue}" doc:name="Queue it for settlement">
+        <jms:message>
+          <jms:body>#[output application/json --- {orderId: vars.request.orderId, amount: vars.request.amount, currency: vars.request.currency}]</jms:body>
+        </jms:message>
+      </jms:publish>
+    </tenavu-logger:log-request>
+    <set-variable variableName="httpStatus" value="#[201]" doc:name="201"/>
+    <set-payload value="#[output application/json --- {orderId: vars.request.orderId, status: 'APPROVED'}]" doc:name="Answer"/>
+  </sub-flow>
+
+  <sub-flow name="keep-payment" doc:description="Inserts the payment as pending, and refuses an order id seen before, so that a card is never charged twice. Called by process-payment.">
+    <try doc:name="Find an order seen before">
+      <tenavu-logger:log-request eventName="payments.payment_stored" message="Payment kept as pending" peer="payments-db"
+        processStage="payment_pending" target="stored" doc:name="Log the insert">
+        <db:insert config-ref="payments-db" doc:name="Insert the payment">
+          <db:sql><![CDATA[INSERT INTO payments (order_id, amount, currency, status) VALUES (:orderId, :amount, :currency, 'PENDING')]]></db:sql>
+          <db:input-parameters>#[{orderId: vars.request.orderId, amount: vars.request.amount, currency: vars.request.currency}]</db:input-parameters>
+        </db:insert>
+      </tenavu-logger:log-request>
+      <error-handler>
+        <!-- SQLSTATE 23505: the unique key. Any other database error goes on to the default handler. -->
+        <on-error-continue type="DB:QUERY_EXECUTION" logException="false" doc:name="The order id exists"
+          when="#[do {
+            fun sqlState(t) = if (t == null) null else if (t.SQLState? and t.SQLState != null) t.SQLState else sqlState(t.cause)
+            --- sqlState(error.cause) == '23505' }]">
+          <set-variable variableName="duplicate" value="#[true]" doc:name="Remember it"/>
+        </on-error-continue>
+        <on-error-propagate type="ANY" logException="false" doc:name="Pass it on"/>
+      </error-handler>
+    </try>
+    <choice doc:name="Seen before?">
+      <when expression="#[vars.duplicate default false]">
+        <raise-error type="PAYMENT:DUPLICATE" description="A payment with this orderId was already received." doc:name="Refuse the duplicate"/>
+      </when>
+    </choice>
+  </sub-flow>
+
+  <sub-flow name="charge-card" doc:description="Asks the card processor to authorise the payment and audits its answer, whatever it is. Called by process-payment.">
+    <try doc:name="Audit the authorisation">
+      <!-- The target is on log-request, not on the call inside it: with one there, the event would have no status. -->
+      <tenavu-logger:log-request eventName="payments.card_authorisation" message="Card authorisation" peer="card-processor"
+        processStage="card_authorisation" target="authorisation" doc:name="Log the authorisation call">
+        <http:request method="POST" config-ref="card-processor" path="/processor/authorise" doc:name="Ask the card processor">
+          <!-- A refused card has its own error type, so that its answer is one row of tenavu/errors.yaml. -->
+          <error-mapping sourceType="HTTP:FORBIDDEN" targetType="PAYMENT:DECLINED"/>
+          <http:body>#[output application/json --- {amount: vars.request.amount, currency: vars.request.currency, card: vars.request.card}]</http:body>
+          <!-- Sends the business key on: the events of the next application then carry it too. -->
+          <http:headers>#[TenavuLogger::businessHeaders(vars.request.orderId)]</http:headers>
+          <http:query-params>#[{scenario: vars.request.simulate default 'approved'}]</http:query-params>
+        </http:request>
+      </tenavu-logger:log-request>
+      <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="authorise" resourceType="payment" outcome="success"
+        resourceId="#[vars.request.orderId]" businessKey="#[vars.request.orderId]" clientId="#[vars.clientId]" doc:name="Audit: authorised"/>
+      <error-handler>
+        <on-error-propagate type="PAYMENT:DECLINED" logException="false" doc:name="Declined">
+          <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="authorise" resourceType="payment" outcome="denied"
+            resourceId="#[vars.request.orderId]" businessKey="#[vars.request.orderId]" clientId="#[vars.clientId]" doc:name="Audit: denied"/>
+        </on-error-propagate>
+        <on-error-propagate type="ANY" logException="false" doc:name="Failed">
+          <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="authorise" resourceType="payment" outcome="failure"
+            resourceId="#[vars.request.orderId]" businessKey="#[vars.request.orderId]" clientId="#[vars.clientId]" doc:name="Audit: failed"/>
+        </on-error-propagate>
+      </error-handler>
+    </try>
+    <tenavu-logger:log tracePoint="internal" message="Card authorised" eventName="payments.card_authorised"
+      processStage="card_authorised" content="#[vars.authorisation]" doc:name="Log the authorisation"/>
+  </sub-flow>
+</mule>

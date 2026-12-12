@@ -11,6 +11,7 @@ post {
 }
 
 headers {
+  client_id: synthetic-client-1
   Authorization: Bearer synthetic-token-123456789
 }
 
@@ -45,7 +46,7 @@ assert {
 }
 
 docs {
-  client.end of the card call at ERROR with error.type HTTP:FORBIDDEN and http.response.status_code 403, then error at WARN, then server.end at WARN with
-  status 402 and outcome declined.
-  Test data only: 4111111111111111 is a published test card number.
+  Errors: 402, code PAY-402 (the row PAYMENT:DECLINED of tenavu/errors.yaml).
+  Logger: one error event, with the problem's type and code.
+  Audit: authorise payment, denied.
 }

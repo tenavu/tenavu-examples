@@ -11,6 +11,7 @@ post {
 }
 
 headers {
+  client_id: synthetic-client-1
   Authorization: Bearer synthetic-token-123456789
   Content-Type: text/csv
 }
@@ -25,7 +26,5 @@ assert {
 }
 
 docs {
-  A CSV body is not read: tenavu.content is [REDACTED]. The file is kept with file:write, inside
-  log-request: file:write declares no attributes, so its client.end reads none. Never the file's
-  path or name.
+  A CSV body is not read: tenavu.content is [REDACTED].
 }

@@ -1,0 +1,9 @@
+# Your machine: Anypoint Studio, Anypoint Code Builder, a standalone runtime.
+
+tenavu:
+  environment.name: "local"
+  # true lets an event written at DEBUG carry the payload, masked.
+  payload.enabled: "true"
+
+reconciliations:
+  dir: "${java.io.tmpdir}"

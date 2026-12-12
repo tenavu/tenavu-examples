@@ -1,0 +1,30 @@
+# The same in every environment. What changes is in config-<mule.env>.yaml.
+# Any key can also be given as a runtime property (on CloudHub, in the Properties tab).
+
+http:
+  port: "8081"
+
+# The card processor and the bank are simulated by flows of this application (src/main/mule/mocks).
+processor:
+  host: "127.0.0.1"
+  port: "8082"
+  timeout:
+    response: "2000"
+    connection: "1000"
+
+settlement:
+  queue: "payments.settlement"
+  wait:
+    seconds: "1"
+
+# tenavu connectors: the settings the logger, errors and audit share.
+tenavu:
+  service.version: "1.0.0"
+  api.layer: "process"
+  # The start and end of each flow and each outbound call are logged with no element in the flow.
+  trace.flows.enabled: "true"
+  trace.calls.enabled: "true"
+  trace.peers.payments-db: "payments-db"
+  summary.enabled: "true"
+  # tenavu.policy.hash_key (the key of the "hash" action in tenavu/policy.yaml) is a secret: give it
+  # as a runtime property. Without it, the fields it would hash are written as [REDACTED].

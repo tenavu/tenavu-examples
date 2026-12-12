@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:jms="http://www.mulesoft.org/schema/mule/jms"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:tenavu-audit="http://tenavu.com/schema/mule/tenavu-audit"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/jms http://www.mulesoft.org/schema/mule/jms/current/mule-jms.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd
+        http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd">
+
+  <sub-flow name="settle-payment" doc:description="Takes the oldest approved payment off the queue and settles it; an empty queue answers 204. Called by POST /settlements.">
+    <try doc:name="Find an empty queue">
+      <tenavu-logger:log-request eventName="settlements.payment_taken" message="Payment taken off the queue" peer="settlement"
+        processStage="settlement_taken" target="settled" doc:name="Log the consume">
+        <jms:consume config-ref="settlement-queue" destination="${settlement.queue}" maximumWait="${settlement.wait.seconds}" maximumWaitUnit="SECONDS" doc:name="Take the oldest approved payment"/>
+      </tenavu-logger:log-request>
+      <error-handler>
+        <on-error-continue type="JMS:TIMEOUT" logException="false" doc:name="Nothing on the queue">
+          <set-variable variableName="settled" value="#[null]" doc:name="No payment"/>
+        </on-error-continue>
+        <on-error-propagate type="ANY" logException="false" doc:name="Pass it on"/>
+      </error-handler>
+    </try>
+    <choice doc:name="Was there a payment?">
+      <when expression="#[vars.settled != null]">
+        <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="settle" resourceType="payment" outcome="success"
+          resourceId="#[vars.settled.orderId]" businessKey="#[vars.settled.orderId]" clientId="#[vars.clientId]" doc:name="Audit: settled"/>
+        <set-variable variableName="httpStatus" value="#[200]" doc:name="200"/>
+        <set-payload value="#[output application/json --- {orderId: vars.settled.orderId, status: 'SETTLED'}]" doc:name="Answer"/>
+      </when>
+      <otherwise>
+        <set-variable variableName="httpStatus" value="#[204]" doc:name="204"/>
+        <set-payload value="#[null]" doc:name="No body"/>
+      </otherwise>
+    </choice>
+  </sub-flow>
+</mule>

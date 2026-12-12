@@ -11,6 +11,7 @@ post {
 }
 
 headers {
+  client_id: synthetic-client-1
   Authorization: Bearer synthetic-token-123456789
 }
 
@@ -36,8 +37,6 @@ assert {
 }
 
 docs {
-  The uk pack masks sortCode, accountNumber and nino; the IBAN detector masks the IBAN, also inside
-  the free text of reference (in content and in body). The transfer goes to the simulated bank's
-  SOAP service: client.start and client.end of wsc:consume have rpc.system.name soap, and client.end
-  the transport's http.response.status_code 200. All values are made up.
+  A SOAP call. Sort code, account number, NINO and IBAN are [REDACTED] in the log, the IBAN inside the
+  free text too. Audit: submit transfer, success. All values are made up.
 }
