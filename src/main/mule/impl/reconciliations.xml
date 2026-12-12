@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd">
+
+  <sub-flow name="keep-reconciliation" doc:description="Writes the received file to the reconciliations folder. Called by POST /reconciliations.">
+    <tenavu-logger:log-request eventName="reconciliations.file_kept" message="Reconciliation file kept" peer="reconciliations"
+      processStage="file_kept" doc:name="Log the write">
+      <file:write config-ref="reconciliations" path="reconciliations/latest.csv" doc:name="Keep the file"/>
+    </tenavu-logger:log-request>
+    <set-variable variableName="httpStatus" value="#[202]" doc:name="202"/>
+    <set-payload value="#[output application/json --- {status: 'ACCEPTED'}]" doc:name="Answer"/>
+  </sub-flow>
+
+  <sub-flow name="read-reconciliation" doc:description="Reads the last file back; no file yet is a 404 (FILE:ILLEGAL_PATH in tenavu/errors.yaml). Called by GET /reconciliations/latest.">
+    <tenavu-logger:log-request eventName="reconciliations.file_read" message="Reconciliation file read" peer="reconciliations"
+      processStage="file_read" doc:name="Log the read">
+      <file:read config-ref="reconciliations" path="reconciliations/latest.csv" outputMimeType="text/csv" doc:name="Read the file"/>
+    </tenavu-logger:log-request>
+  </sub-flow>
+</mule>

@@ -18,7 +18,7 @@ updates:
         patterns:
           - "*"
   - package-ecosystem: docker
-    directory: /docker
+    directory: /.docker
     schedule:
       interval: weekly
     cooldown:
@@ -30,16 +30,14 @@ updates:
       - dependency-name: eclipse-temurin
         versions: ["[18,)"]
   - package-ecosystem: maven
-    directory: /payments-app
+    directory: /
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
     commit-message:
       prefix: build
-    # The connector comes from connector.ref. The others were measured on CE 4.9.0 in
-    # tenavu-logger: newer versions do not run there (the database and web service consumer
-    # connectors were measured here too).
+    # The tenavu connectors are SNAPSHOTs. The other versions ignored here do not run on Mule CE 4.9.0.
     ignore:
       - dependency-name: "com.tenavu:*"
       - dependency-name: "com.mulesoft.munit:munit-runner"

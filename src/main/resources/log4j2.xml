@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The events of the three connectors go where the application's other lines go, one line of JSON each:
+  tenavu.logger (the logger and the errors) and tenavu.audit (the audit trail).
+
+  On CloudHub 2.0 set only levels here: an own appender with additivity="false" on tenavu.logger lost
+  every event there (Mule 4.9.17), with no error.
+-->
+<Configuration>
+  <Appenders>
+    <Console name="Console" target="SYSTEM_OUT">
+      <PatternLayout pattern="%-5p %d [%t] %c: %m%n"/>
+    </Console>
+  </Appenders>
+  <Loggers>
+    <AsyncLogger name="tenavu.logger" level="${sys:tenavu.log.level:-INFO}"/>
+    <!-- Where a debug session (tenavu.debug.*) writes; nothing comes here without one. -->
+    <AsyncLogger name="tenavu.logger.debug" level="DEBUG"/>
+    <AsyncLogger name="tenavu.audit" level="INFO"/>
+    <AsyncRoot level="INFO">
+      <AppenderRef ref="Console"/>
+    </AsyncRoot>
+  </Loggers>
+</Configuration>

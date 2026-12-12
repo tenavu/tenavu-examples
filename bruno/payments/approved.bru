@@ -48,15 +48,9 @@ assert {
 }
 
 docs {
-  Twelve events: server.start; the insert of the pending payment (client.start, client.end with
-  db.operation.name insert and tenavu.db.affected_rows 1); the card call (client.start, client.end with
-  http.response.status_code 200) with the simulated processor's own server.start and server.end
-  between them; internal; the update (an automatic pair, no event name and no row count);
-  producer.send with messaging.system.name jms; server.end with tenavu.summary. Each has the order id
-  as tenavu.business.key and tenavu.api.layer process; processStage is on the hand-written ones
-  (tenavu.process.stage, lowercase snake_case: payment_received, payment_pending...). Never the SQL
-  statement. The client_id header becomes tenavu.client.id.
-  Expect: card number ************1111, no cvv, no Authorization header,
-  holderName, email, phone and postcode [REDACTED], customerReference hmac:...
-  Test data only: 4111111111111111 is a published test card number.
+  Logger: server.start, the insert, the card call with the simulated processor's own start and end
+  between its two events, internal, the update, producer.send and server.end with tenavu.summary. Each has the order id as
+  tenavu.business.key. Card number ************1111, no cvv, no Authorization header; holder, e-mail,
+  phone and postcode [REDACTED].
+  Audit: authorise payment, success, with the client_id header as the actor.
 }

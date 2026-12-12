@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd">
+
+  <flow name="payments-api-main" doc:description="The entry of the API: checks each request against the RAML and sends it to the flow of its operation.">
+    <http:listener config-ref="api-listener" path="/api/*" doc:name="/api/*">
+      <http:response statusCode="#[vars.httpStatus default 200]">
+        <http:headers>#[vars.outboundHeaders default {}]</http:headers>
+      </http:response>
+      <!-- The block every listener needs to answer what tenavu-errors decided (its README, "The listener block"). -->
+      <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
+        <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
+        <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
+      </http:error-response>
+    </http:listener>
+    <set-variable variableName="clientId" value="#[attributes.headers.client_id]" doc:name="Keep the client id for the audit"/>
+    <apikit:router config-ref="payments-api-config" doc:name="Route by the RAML"/>
+  </flow>
+
+  <!--
+    One flow per operation. Each logs the start of the request and calls the flow that does the work
+    (impl/). The end of the request, its status and its duration are logged by the connector itself
+    (tenavu.trace.flows.enabled), and a failure by the error handler: no flow writes them.
+  -->
+  <flow name="post:\payments:application\json:payments-api-config" doc:description="POST /payments: takes a card payment.">
+    <tenavu-logger:log tracePoint="server.start" message="Payment received" eventName="payments.payment_received"
+      processStage="payment_received" businessKey="#[payload.orderId]" content="#[payload]" doc:name="Log the payment"/>
+    <flow-ref name="process-payment" doc:name="Process the payment"/>
+  </flow>
+
+  <flow name="post:\settlements:payments-api-config" doc:description="POST /settlements: settles the oldest approved payment.">
+    <tenavu-logger:log tracePoint="server.start" message="Settlement requested" eventName="settlements.settlement_requested"
+      processStage="settlement_requested" doc:name="Log the settlement request"/>
+    <flow-ref name="settle-payment" doc:name="Settle the oldest payment"/>
+  </flow>
+
+  <flow name="post:\transfers:application\json:payments-api-config" doc:description="POST /transfers: sends a bank transfer.">
+    <tenavu-logger:log tracePoint="server.start" message="Transfer requested" eventName="transfers.transfer_requested"
+      processStage="transfer_requested" businessKey="#[payload.transferId]" content="#[payload]" doc:name="Log the transfer"/>
+    <flow-ref name="submit-transfer" doc:name="Submit the transfer"/>
+  </flow>
+
+  <flow name="post:\reconciliations:text\csv:payments-api-config" doc:description="POST /reconciliations: keeps a reconciliation file.">
+    <tenavu-logger:log tracePoint="server.start" message="Reconciliation file received" eventName="reconciliations.file_received"
+      processStage="file_received" content="#[payload]" doc:name="Log the file"/>
+    <flow-ref name="keep-reconciliation" doc:name="Keep the file"/>
+  </flow>
+
+  <flow name="get:\reconciliations\latest:payments-api-config" doc:description="GET /reconciliations/latest: reads the last reconciliation file back.">
+    <tenavu-logger:log tracePoint="server.start" message="Latest reconciliation file requested" eventName="reconciliations.file_requested"
+      processStage="file_requested" doc:name="Log the file request"/>
+    <flow-ref name="read-reconciliation" doc:name="Read the last file"/>
+  </flow>
+
+  <flow name="post:\notes:application\json:payments-api-config" doc:description="POST /notes: logs any JSON object, to see what the data policy masks.">
+    <tenavu-logger:log tracePoint="server.start" message="#[payload.note default 'Note received']" eventName="notes.note_received"
+      content="#[payload]" doc:name="Log the note"/>
+    <set-variable variableName="httpStatus" value="#[202]" doc:name="202"/>
+    <set-payload value="#[output application/json --- {status: 'ACCEPTED'}]" doc:name="Answer"/>
+  </flow>
+</mule>

@@ -11,6 +11,7 @@ post {
 }
 
 headers {
+  client_id: synthetic-client-1
   Authorization: Bearer synthetic-token-123456789
 }
 
@@ -25,9 +26,6 @@ tests {
 }
 
 docs {
-  Takes the oldest approved payment off the settlement queue. 200: client.end of jms:consume has
-  messaging.destination.name payments.settlement, messaging.message.id (ID:...),
-  tenavu.messaging.redelivered false and tenavu.messaging.delivery_count 1; never the message's user
-  properties. 204: the queue was empty, client.end has error.type JMS:TIMEOUT and nothing else of a
-  message; server.end has outcome success.
+  Takes the oldest approved payment off the queue: 200 and the audit event settle payment, or 204 when
+  the queue is empty.
 }

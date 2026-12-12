@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd">
+
+  <!--
+    The only error handling of the application. The file below ships inside tenavu-errors: its handler
+    answers every failure with one problem (RFC 9457) and gives it to tenavu-logger, which writes one
+    "error" event. What each error type answers is in src/main/resources/tenavu/errors.yaml.
+    An application without tenavu-logger imports tenavu/errors.xml instead.
+  -->
+  <import file="tenavu/errors-with-logger.xml" doc:name="Tenavu Errors handler"/>
+  <configuration defaultErrorHandler-ref="tenavu-errors" doc:name="Default error handler"/>
+</mule>

@@ -1,0 +1,9 @@
+# CloudHub or another shared runtime: deploy with the property mule.env=dev.
+# Copy this file for each environment you have (config-test.yaml, config-prod.yaml).
+
+tenavu:
+  environment.name: "dev"
+  payload.enabled: "false"
+
+reconciliations:
+  dir: "/tmp"

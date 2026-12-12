@@ -1,0 +1,28 @@
+# The application's rows of the error table of tenavu-errors. They win over its default table, which
+# already covers APIkit's errors, timeouts (504), refused connections (503) and failed backends (502).
+tenavu_errors: 1
+rows:
+  PAYMENT:DECLINED:
+    status: 402
+    slug: payment-declined
+    title: Payment declined
+    detail: The card processor declined the payment.
+    code: PAY-402
+  PAYMENT:DUPLICATE:
+    status: 409
+    slug: duplicate-payment
+    title: Duplicate payment
+    detail: A payment with this orderId was already received.
+    code: PAY-409
+  WSC:SOAP_FAULT:
+    status: 422
+    slug: transfer-rejected
+    title: Transfer rejected
+    detail: The bank rejected the transfer.
+    code: TRF-422
+  FILE:ILLEGAL_PATH:
+    status: 404
+    slug: no-reconciliation-file
+    title: No reconciliation file
+    detail: No reconciliation file was received yet.
+    code: REC-404

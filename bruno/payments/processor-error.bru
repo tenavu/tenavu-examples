@@ -11,6 +11,7 @@ post {
 }
 
 headers {
+  client_id: synthetic-client-1
   Authorization: Bearer synthetic-token-123456789
 }
 
@@ -45,7 +46,6 @@ assert {
 }
 
 docs {
-  error.type HTTP:INTERNAL_SERVER_ERROR and http.response.status_code 500 on the card call's client.end. server.end has 502 and outcome failure. The app's own message is fixed; the connector writes the
-  error's description, masked, as exception.message on the error event.
-  Test data only: 4111111111111111 is a published test card number.
+  Errors: 502, from the default table (no row of the application).
+  Audit: authorise payment, failure.
 }

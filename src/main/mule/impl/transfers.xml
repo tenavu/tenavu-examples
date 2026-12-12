@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:tenavu-audit="http://tenavu.com/schema/mule/tenavu-audit"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd
+        http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd">
+
+  <sub-flow name="submit-transfer" doc:description="Sends the transfer to the bank's SOAP service and audits the bank's answer. Called by POST /transfers.">
+    <set-variable variableName="request" value="#[payload]" doc:name="Keep the request"/>
+    <try doc:name="Audit the transfer">
+      <tenavu-logger:log-request eventName="transfers.transfer_submitted" message="Transfer sent to the bank" peer="bank"
+        processStage="transfer_submitted" target="bankAnswer" doc:name="Log the SOAP call">
+        <wsc:consume config-ref="bank" operation="SubmitTransfer" doc:name="Submit the transfer">
+          <wsc:message>
+            <wsc:body>#[output application/xml ns b http://examples.tenavu.com/bank --- {b#SubmitTransfer: {
+              b#transferId: vars.request.transferId, b#amount: vars.request.amount, b#currency: vars.request.currency,
+              b#payeeIban: vars.request.payee.iban, b#simulate: vars.request.simulate default 'accepted'}}]</wsc:body>
+          </wsc:message>
+        </wsc:consume>
+      </tenavu-logger:log-request>
+      <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="submit" resourceType="transfer" outcome="success"
+        resourceId="#[vars.request.transferId]" businessKey="#[vars.request.transferId]" clientId="#[vars.clientId]" doc:name="Audit: accepted"/>
+      <error-handler>
+        <on-error-propagate type="WSC:SOAP_FAULT" logException="false" doc:name="Rejected by the bank">
+          <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="submit" resourceType="transfer" outcome="denied"
+            resourceId="#[vars.request.transferId]" businessKey="#[vars.request.transferId]" clientId="#[vars.clientId]" doc:name="Audit: denied"/>
+        </on-error-propagate>
+        <on-error-propagate type="ANY" logException="false" doc:name="Failed">
+          <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="submit" resourceType="transfer" outcome="failure"
+            resourceId="#[vars.request.transferId]" businessKey="#[vars.request.transferId]" clientId="#[vars.clientId]" doc:name="Audit: failed"/>
+        </on-error-propagate>
+      </error-handler>
+    </try>
+    <set-variable variableName="httpStatus" value="#[202]" doc:name="202"/>
+    <set-payload value="#[output application/json --- {transferId: vars.request.transferId, status: 'ACCEPTED'}]" doc:name="Answer"/>
+  </sub-flow>
+</mule>

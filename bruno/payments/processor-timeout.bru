@@ -11,6 +11,7 @@ post {
 }
 
 headers {
+  client_id: synthetic-client-1
   Authorization: Bearer synthetic-token-123456789
 }
 
@@ -45,6 +46,7 @@ assert {
 }
 
 docs {
-  The processor answers after 5 s, the app waits 2 s: error.type HTTP:TIMEOUT on client.end and no status (no response came), tenavu.duration_ms about 2000 there; server.end has 504 and outcome failure.
-  Test data only: 4111111111111111 is a published test card number.
+  The processor answers after 5 seconds and the application waits 2.
+  Errors: 504, from the default table. Logger: HTTP:TIMEOUT on client.end, with no status.
+  Audit: authorise payment, failure.
 }

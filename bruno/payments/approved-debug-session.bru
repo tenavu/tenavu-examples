@@ -46,9 +46,7 @@ assert {
 }
 
 docs {
-  The same payment as "Approved payment", with the correlation id fixed to debug-session-demo. Start
-  the application with TENAVU_DEBUG_CORRELATION_IDS=debug-session-demo and TENAVU_DEBUG_UNTIL set to
-  a time within 24 hours (see the README) and each event of this request is followed by an extra line
-  at DEBUG on tenavu.logger.debug, with tenavu.debug_session true and the request headers listed in
-  tenavu.log.headers. Without them this request behaves as the first one.
+  The approved payment with the correlation id debug-session-demo. Start the application with the
+  properties tenavu.debug.correlation_ids=debug-session-demo and tenavu.debug.until=<a UTC time within
+  24 hours>: each event of this request then has an extra line at DEBUG on tenavu.logger.debug.
 }

@@ -1,12 +1,13 @@
 target/
-.build/
-.env
-.classpath
+.mule/
+.tooling-project
+
+# Anypoint Studio, Code Builder
 .project
-exchange-docs/
+.classpath
 .settings/
-payments-app/.mule/
-layers/out/
-layers/logs/
-orders-*-api/.mule/
-__pycache__/
+.studio/
+.vscode/
+bin/
+
+.DS_Store
