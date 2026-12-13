@@ -5,5 +5,8 @@ tenavu:
   # true lets an event written at DEBUG carry the payload, masked.
   payload.enabled: "true"
 
+audit:
+  user.released: "true"
+
 reconciliations:
   dir: "${java.io.tmpdir}"

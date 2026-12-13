@@ -1,39 +1,55 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mule xmlns="http://www.mulesoft.org/schema/mule/core"
       xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:file="http://www.mulesoft.org/schema/mule/file"
       xmlns:jms="http://www.mulesoft.org/schema/mule/jms"
       xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
       xmlns:tenavu-audit="http://tenavu.com/schema/mule/tenavu-audit"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+        http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd
         http://www.mulesoft.org/schema/mule/jms http://www.mulesoft.org/schema/mule/jms/current/mule-jms.xsd
         http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd
         http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd">
 
-  <sub-flow name="settle-payment" doc:description="Takes the oldest approved payment off the queue and settles it; an empty queue answers 204. Called by POST /settlements.">
-    <try doc:name="Find an empty queue">
-      <tenavu-logger:log-request eventName="settlements.payment_taken" message="Payment taken off the queue" peer="settlement"
-        processStage="settlement_taken" target="settled" doc:name="Log the consume">
-        <jms:consume config-ref="settlement-queue" destination="${settlement.queue}" maximumWait="${settlement.wait.seconds}" maximumWaitUnit="SECONDS" doc:name="Take the oldest approved payment"/>
-      </tenavu-logger:log-request>
+  <!--
+    It runs apart from the request: the caller has its 201 whatever happens here. Mule sends the
+    correlation id with the message, so these events have the id of the request that took the payment.
+  -->
+  <flow name="settle-payment" doc:description="Settles each approved payment that process-payment put on the queue.">
+    <jms:listener config-ref="settlement-queue" destination="${settlement.queue}" doc:name="Approved payments"/>
+    <set-variable variableName="clientId" value="#[attributes.properties.userProperties.client_id]" doc:name="Who asked for the payment"/>
+    <set-variable variableName="userId" value="#[attributes.properties.userProperties.user_id]" doc:name="The user, when there was one"/>
+    <tenavu-logger:log tracePoint="consumer.start" message="Payment to settle" eventName="settlements.payment_taken"
+      processStage="settlement_started" businessKey="#[payload.orderId]" doc:name="Log the message"/>
+    <set-variable variableName="payment" value="#[payload]" doc:name="Keep the payment"/>
+    <try doc:name="Audit the settlement">
+      <choice doc:name="Does it fail?">
+        <when expression="#[vars.payment.simulate == 'settlement-fails']">
+          <raise-error type="SETTLEMENT:FAILED" description="The payment could not be settled." doc:name="Fail, to see it in the log"/>
+        </when>
+      </choice>
+      <db:update config-ref="payments-db" target="settled" doc:name="Mark it settled">
+        <db:sql><![CDATA[UPDATE payments SET status = 'SETTLED' WHERE order_id = :orderId]]></db:sql>
+        <db:input-parameters>#[{orderId: vars.payment.orderId}]</db:input-parameters>
+      </db:update>
+      <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="settle" resourceType="payment" outcome="success" message="Payment settled"
+        resourceId="#[vars.payment.orderId]" businessKey="#[vars.payment.orderId]" clientId="#[vars.clientId]" userId="#[vars.userId]" doc:name="Audit: settled"/>
       <error-handler>
-        <on-error-continue type="JMS:TIMEOUT" logException="false" doc:name="Nothing on the queue">
-          <set-variable variableName="settled" value="#[null]" doc:name="No payment"/>
-        </on-error-continue>
-        <on-error-propagate type="ANY" logException="false" doc:name="Pass it on"/>
+        <!-- It only adds the audit. The global error handler still writes the error event. -->
+        <on-error-propagate type="ANY" logException="false" doc:name="Failed">
+          <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="settle" resourceType="payment" outcome="failure" message="Payment not settled"
+            resourceId="#[vars.payment.orderId]" businessKey="#[vars.payment.orderId]" clientId="#[vars.clientId]" userId="#[vars.userId]" doc:name="Audit: not settled"/>
+        </on-error-propagate>
       </error-handler>
     </try>
-    <choice doc:name="Was there a payment?">
-      <when expression="#[vars.settled != null]">
-        <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="settle" resourceType="payment" outcome="success"
-          resourceId="#[vars.settled.orderId]" businessKey="#[vars.settled.orderId]" clientId="#[vars.clientId]" doc:name="Audit: settled"/>
-        <set-variable variableName="httpStatus" value="#[200]" doc:name="200"/>
-        <set-payload value="#[output application/json --- {orderId: vars.settled.orderId, status: 'SETTLED'}]" doc:name="Answer"/>
-      </when>
-      <otherwise>
-        <set-variable variableName="httpStatus" value="#[204]" doc:name="204"/>
-        <set-payload value="#[null]" doc:name="No body"/>
-      </otherwise>
-    </choice>
-  </sub-flow>
+    <!-- log-json writes the event and also gives it to the flow, here for a system that reads files. -->
+    <tenavu-logger:log-json tracePoint="internal" message="Payment settled" eventName="settlements.payment_settled" processStage="payment_settled"
+      content="#[{orderId: vars.payment.orderId, amount: vars.payment.amount, currency: vars.payment.currency}]" target="settledEvent" doc:name="Log it, and keep the event"/>
+    <file:write config-ref="reconciliations" path="settled-payments.jsonl" mode="APPEND" doc:name="Add the event to a file">
+      <file:content>#[output text/plain --- (write(vars.settledEvent, 'application/json', {indent: false}) as String) ++ '\n']</file:content>
+    </file:write>
+  </flow>
 </mule>

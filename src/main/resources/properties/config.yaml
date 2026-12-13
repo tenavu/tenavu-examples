@@ -14,8 +14,11 @@ processor:
 
 settlement:
   queue: "payments.settlement"
-  wait:
-    seconds: "1"
+
+# The rule of impl/risk.xml: over the limit is refused, from "review" on is only marked.
+risk:
+  limit: "1000"
+  review: "500"
 
 # tenavu connectors: the settings the logger, errors and audit share.
 tenavu:

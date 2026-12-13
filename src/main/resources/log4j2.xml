@@ -14,6 +14,8 @@
   </Appenders>
   <Loggers>
     <AsyncLogger name="tenavu.logger" level="${sys:tenavu.log.level:-INFO}"/>
+    <!-- One category with a level of its own: every event of impl/risk.xml, down to TRACE. -->
+    <AsyncLogger name="tenavu.logger.payments.risk" level="TRACE"/>
     <!-- Where a debug session (tenavu.debug.*) writes; nothing comes here without one. -->
     <AsyncLogger name="tenavu.logger.debug" level="DEBUG"/>
     <AsyncLogger name="tenavu.audit" level="INFO"/>

@@ -1,0 +1,11 @@
+# What the whole company masks (Acme is fictitious). It is here so that you can read it: a real company
+# publishes this file once, in a jar that its applications depend on, at this same path.
+tenavu_policy: 1
+# United Kingdom identifiers: sortCode, accountNumber, nino, nhsNumber, postcode and others.
+packs: [uk]
+fields:
+  # redact (the default action of "personal"): the event says [REDACTED].
+  - { name: loyaltyNumber, class: personal }
+  # hash: the same customer can be followed across events without being named. The key is the
+  # property tenavu.policy.hash_key; without it, the value is redacted.
+  - { name: customerReference, class: personal, action: hash }

@@ -14,8 +14,9 @@
         http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd
         http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd">
 
-  <sub-flow name="process-payment" doc:description="Keeps the payment, charges the card and queues the payment for settlement. Called by POST /payments.">
+  <sub-flow name="process-payment" doc:description="Checks the risk, keeps the payment, charges the card and queues the payment for settlement. Called by POST /payments.">
     <set-variable variableName="request" value="#[payload]" doc:name="Keep the request"/>
+    <flow-ref name="check-risk" doc:name="Check the risk"/>
     <flow-ref name="keep-payment" doc:name="Keep it as pending"/>
     <flow-ref name="charge-card" doc:name="Charge the card"/>
     <!-- No log-request around this call: the connector logs it by itself (tenavu.trace.calls.enabled). -->
@@ -27,7 +28,9 @@
       processStage="settlement_queued" doc:name="Log the publish">
       <jms:publish config-ref="settlement-queue" destination="${settlement.queue}" doc:name="Queue it for settlement">
         <jms:message>
-          <jms:body>#[output application/json --- {orderId: vars.request.orderId, amount: vars.request.amount, currency: vars.request.currency}]</jms:body>
+          <jms:body>#[output application/json --- {orderId: vars.request.orderId, amount: vars.request.amount, currency: vars.request.currency, simulate: vars.request.simulate}]</jms:body>
+          <!-- For the audit of the settlement. Mule itself sends the correlation id. -->
+          <jms:properties>#[{(client_id: vars.clientId) if (vars.clientId != null), (user_id: vars.userId) if (vars.userId != null)}]</jms:properties>
         </jms:message>
       </jms:publish>
     </tenavu-logger:log-request>
@@ -76,20 +79,23 @@
           <http:query-params>#[{scenario: vars.request.simulate default 'approved'}]</http:query-params>
         </http:request>
       </tenavu-logger:log-request>
-      <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="authorise" resourceType="payment" outcome="success"
-        resourceId="#[vars.request.orderId]" businessKey="#[vars.request.orderId]" clientId="#[vars.clientId]" doc:name="Audit: authorised"/>
+      <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="authorise" resourceType="payment" outcome="success" message="Payment authorised"
+        resourceId="#[vars.request.orderId]" businessKey="#[vars.request.orderId]" clientId="#[vars.clientId]" userId="#[vars.userId]" doc:name="Audit: authorised"/>
       <error-handler>
         <on-error-propagate type="PAYMENT:DECLINED" logException="false" doc:name="Declined">
-          <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="authorise" resourceType="payment" outcome="denied"
-            resourceId="#[vars.request.orderId]" businessKey="#[vars.request.orderId]" clientId="#[vars.clientId]" doc:name="Audit: denied"/>
+          <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="authorise" resourceType="payment" outcome="denied" message="Payment declined"
+            resourceId="#[vars.request.orderId]" businessKey="#[vars.request.orderId]" clientId="#[vars.clientId]" userId="#[vars.userId]" doc:name="Audit: denied"/>
         </on-error-propagate>
         <on-error-propagate type="ANY" logException="false" doc:name="Failed">
-          <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="authorise" resourceType="payment" outcome="failure"
-            resourceId="#[vars.request.orderId]" businessKey="#[vars.request.orderId]" clientId="#[vars.clientId]" doc:name="Audit: failed"/>
+          <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="authorise" resourceType="payment" outcome="failure" message="Payment not authorised"
+            resourceId="#[vars.request.orderId]" businessKey="#[vars.request.orderId]" clientId="#[vars.clientId]" userId="#[vars.userId]" doc:name="Audit: failed"/>
         </on-error-propagate>
       </error-handler>
     </try>
+    <!-- The audit event has fixed fields. What else you need about the payment goes in attributes of a
+         log event: the correlation id and the business key join the two. -->
     <tenavu-logger:log tracePoint="internal" message="Card authorised" eventName="payments.card_authorised"
-      processStage="card_authorised" content="#[vars.authorisation]" doc:name="Log the authorisation"/>
+      processStage="card_authorised" content="#[vars.authorisation]"
+      attributes="#[{'payment.amount': vars.request.amount, 'payment.currency': vars.request.currency, ('payment.branch': vars.request.branch) if (vars.request.branch != null)}]" doc:name="Log the authorisation, with fields of your own"/>
   </sub-flow>
 </mule>

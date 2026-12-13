@@ -1,7 +1,7 @@
 meta {
-  name: Approved payment
+  name: 2. Declined
   type: http
-  seq: 1
+  seq: 2
 }
 
 post {
@@ -13,6 +13,8 @@ post {
 headers {
   Authorization: Bearer synthetic-token-123456789
   client_id: synthetic-client-1
+  x-user-id: jane.clerk
+  x-correlation-id: {{correlationId}}
 }
 
 script:pre-request {
@@ -20,6 +22,8 @@ script:pre-request {
   // Letters and digits, not 13 digits: a run of digits that passes for a card number is masked, and
   // the connector then writes no business key at all, since it would be a masked one.
   bru.setVar("orderId", "ORDER-" + Date.now().toString(36).toUpperCase());
+  // The id to look for in the log. Without this header, the application creates one.
+  bru.setVar("correlationId", "demo-" + Date.now().toString(36));
 }
 
 body:json {
@@ -27,8 +31,11 @@ body:json {
     "orderId": "{{orderId}}",
     "amount": 25.5,
     "currency": "GBP",
-    "simulate": "approved",
+    "simulate": "declined",
+    "branch": "LON-01",
     "customerReference": "CUST-SYNTHETIC-77",
+    "loyaltyNumber": "LOY-778899",
+    "giftMessage": "Happy birthday, Jane",
     "card": {
       "number": "4111111111111111",
       "expiry": "12/30",
@@ -44,13 +51,10 @@ body:json {
 }
 
 assert {
-  res.status: eq 201
+  res.status: eq 402
 }
 
 docs {
-  Logger: server.start, the insert, the card call with the simulated processor's own start and end
-  between its two events, internal, the update, producer.send and server.end with tenavu.summary. Each has the order id as
-  tenavu.business.key. Card number ************1111, no cvv, no Authorization header; holder, e-mail,
-  phone and postcode [REDACTED].
-  Audit: authorise payment, success, with the client_id header as the actor.
+  The answer has the correlationId: the same one is in the error event (PAYMENT:DECLINED, PAY-402) and
+  in the audit line (authorise payment, denied).
 }

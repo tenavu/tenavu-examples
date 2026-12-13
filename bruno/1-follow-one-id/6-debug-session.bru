@@ -1,7 +1,7 @@
 meta {
-  name: Processor timeout
+  name: 6. Debug one request
   type: http
-  seq: 4
+  seq: 6
 }
 
 post {
@@ -11,12 +11,12 @@ post {
 }
 
 headers {
-  client_id: synthetic-client-1
   Authorization: Bearer synthetic-token-123456789
+  client_id: synthetic-client-1
+  x-correlation-id: debug-session-demo
 }
 
 script:pre-request {
-  // A new order id on each run: the app keeps every order id it has seen, and refuses one seen before.
   bru.setVar("orderId", "ORDER-" + Date.now().toString(36).toUpperCase());
 }
 
@@ -25,7 +25,7 @@ body:json {
     "orderId": "{{orderId}}",
     "amount": 25.5,
     "currency": "GBP",
-    "simulate": "timeout",
+    "simulate": "approved",
     "customerReference": "CUST-SYNTHETIC-77",
     "card": {
       "number": "4111111111111111",
@@ -42,11 +42,11 @@ body:json {
 }
 
 assert {
-  res.status: eq 504
+  res.status: eq 201
 }
 
 docs {
-  The processor answers after 5 seconds and the application waits 2.
-  Errors: 504, from the default table. Logger: HTTP:TIMEOUT on client.end, with no status.
-  Audit: authorise payment, failure.
+  The approved payment with the correlation id debug-session-demo. Start the application with the
+  properties tenavu.debug.correlation_ids=debug-session-demo and tenavu.debug.until=<a UTC time within
+  24 hours>: each event of this request then has an extra line at DEBUG on tenavu.logger.debug.
 }

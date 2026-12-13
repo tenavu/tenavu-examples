@@ -22,6 +22,8 @@
       </http:error-response>
     </http:listener>
     <set-variable variableName="clientId" value="#[attributes.headers.client_id]" doc:name="Keep the client id for the audit"/>
+    <!-- From a header to keep the example small: in a real API, take the user from the validated token. -->
+    <set-variable variableName="userId" value="#[attributes.headers.'x-user-id']" doc:name="Keep the user for the audit"/>
     <apikit:router config-ref="payments-api-config" doc:name="Route by the RAML"/>
   </flow>
 
@@ -34,12 +36,6 @@
     <tenavu-logger:log tracePoint="server.start" message="Payment received" eventName="payments.payment_received"
       processStage="payment_received" businessKey="#[payload.orderId]" content="#[payload]" doc:name="Log the payment"/>
     <flow-ref name="process-payment" doc:name="Process the payment"/>
-  </flow>
-
-  <flow name="post:\settlements:payments-api-config" doc:description="POST /settlements: settles the oldest approved payment.">
-    <tenavu-logger:log tracePoint="server.start" message="Settlement requested" eventName="settlements.settlement_requested"
-      processStage="settlement_requested" doc:name="Log the settlement request"/>
-    <flow-ref name="settle-payment" doc:name="Settle the oldest payment"/>
   </flow>
 
   <flow name="post:\transfers:application\json:payments-api-config" doc:description="POST /transfers: sends a bank transfer.">

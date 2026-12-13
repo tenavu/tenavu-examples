@@ -1,0 +1,63 @@
+meta {
+  name: 1. Approved and settled
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/payments
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer synthetic-token-123456789
+  client_id: synthetic-client-1
+  x-user-id: jane.clerk
+  x-correlation-id: {{correlationId}}
+}
+
+script:pre-request {
+  // A new order id on each run: the app keeps every order id it has seen, and refuses one seen before.
+  // Letters and digits, not 13 digits: a run of digits that passes for a card number is masked, and
+  // the connector then writes no business key at all, since it would be a masked one.
+  bru.setVar("orderId", "ORDER-" + Date.now().toString(36).toUpperCase());
+  // The id to look for in the log. Without this header, the application creates one.
+  bru.setVar("correlationId", "demo-" + Date.now().toString(36));
+}
+
+body:json {
+  {
+    "orderId": "{{orderId}}",
+    "amount": 25.5,
+    "currency": "GBP",
+    "simulate": "approved",
+    "branch": "LON-01",
+    "customerReference": "CUST-SYNTHETIC-77",
+    "loyaltyNumber": "LOY-778899",
+    "giftMessage": "Happy birthday, Jane",
+    "card": {
+      "number": "4111111111111111",
+      "expiry": "12/30",
+      "cvv": "987",
+      "holderName": "Jane Example"
+    },
+    "customer": {
+      "email": "jane.example@example.com",
+      "phone": "+447700900123",
+      "postcode": "ZZ1 1ZZ"
+    }
+  }
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  Copy the x-correlation-id you sent and look for it in the console: the request, the card call, the
+  queue, the settlement (which runs after this answer) and two audit lines have it.
+  Masking, in the first line (server.start): card ************1111 and no cvv (always); loyaltyNumber
+  [REDACTED] and customerReference hashed or [REDACTED] (the company's policy); holderName [REDACTED]
+  and no giftMessage (the application's policy).
+}

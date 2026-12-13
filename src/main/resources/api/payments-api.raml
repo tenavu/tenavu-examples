@@ -18,6 +18,9 @@ types:
       detail?: string
       code?: string
       correlationId?: string
+      errors?:
+        type: array
+        description: The fields to correct.
       origin?:
         type: string
         description: The application where the failure began.
@@ -35,9 +38,12 @@ types:
         type: string
         pattern: ^[A-Z]{3}$
       simulate?:
-        description: What the simulated card processor does.
-        enum: [approved, declined, error, timeout]
+        description: What the simulated partners do. With settlement-fails the card is approved and the settlement fails later.
+        enum: [approved, declined, error, timeout, settlement-fails]
+      branch?: string
       customerReference?: string
+      loyaltyNumber?: string
+      giftMessage?: string
       card:
         type: object
         properties:
@@ -56,7 +62,10 @@ types:
       amount: 25.5
       currency: GBP
       simulate: approved
+      branch: LON-01
       customerReference: CUST-SYNTHETIC-77
+      loyaltyNumber: LOY-778899
+      giftMessage: Happy birthday, Jane
       card: { number: "4111111111111111", expiry: "12/30", cvv: "987", holderName: Jane Example }
       customer: { email: jane.example@example.com, phone: "+447700900123", postcode: ZZ1 1ZZ }
   PaymentStatus:
@@ -111,6 +120,9 @@ traits:
       client_id?:
         type: string
         description: The client application; the logger and the audit record it.
+      X-User-Id?:
+        type: string
+        description: The end user; only the audit records it.
       X-Correlation-ID?:
         type: string
         description: Kept on every event and answered in every problem; generated when absent.
@@ -127,7 +139,7 @@ traits:
 
 /payments:
   post:
-    description: Takes a card payment; an approved one waits on a queue for settlement.
+    description: Takes a card payment; an approved one goes to a queue, and is settled apart from the request.
     is: [traced, problems]
     body:
       type: Payment
@@ -142,6 +154,11 @@ traits:
             type: Problem
       409:
         description: The orderId was already received.
+        body:
+          application/problem+json:
+            type: Problem
+      422:
+        description: The amount is over the limit of one payment.
         body:
           application/problem+json:
             type: Problem
@@ -160,17 +177,6 @@ traits:
         body:
           application/problem+json:
             type: Problem
-
-/settlements:
-  post:
-    description: Settles the oldest approved payment.
-    is: [traced, problems]
-    responses:
-      200:
-        body:
-          type: PaymentStatus
-      204:
-        description: No payment waits for settlement.
 
 /transfers:
   post:

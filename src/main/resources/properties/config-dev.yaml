@@ -5,5 +5,9 @@ tenavu:
   environment.name: "dev"
   payload.enabled: "false"
 
+# Whether the audit names the user. Personal data: your company decides.
+audit:
+  user.released: "false"
+
 reconciliations:
   dir: "/tmp"

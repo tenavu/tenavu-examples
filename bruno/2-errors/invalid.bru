@@ -1,7 +1,7 @@
 meta {
-  name: Duplicate payment
+  name: Invalid payment
   type: http
-  seq: 5
+  seq: 2
 }
 
 post {
@@ -17,7 +17,6 @@ headers {
 
 body:json {
   {
-    "orderId": "{{orderId}}",
     "amount": 25.5,
     "currency": "GBP",
     "simulate": "approved",
@@ -37,10 +36,10 @@ body:json {
 }
 
 assert {
-  res.status: eq 409
+  res.status: eq 400
 }
 
 docs {
-  Sends the last order id again (run it after one of the payments above). The card is not charged again.
-  Errors: 409, code PAY-409. Logger: DB:QUERY_EXECUTION and the SQLSTATE 23505 on the insert.
+  No orderId: APIkit refuses it against the RAML, before any flow of the payment runs.
+  Errors: 400, from the default table. Audit: nothing.
 }

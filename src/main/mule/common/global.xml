@@ -35,7 +35,8 @@
     payloadEnabled="${tenavu.payload.enabled}" summaryEnabled="${tenavu.summary.enabled}" doc:name="Tenavu Logger"/>
   <!-- It reads your errors from src/main/resources/tenavu/errors.yaml, always that path. Used by error-handler.xml. -->
   <tenavu-errors:config name="Tenavu_Errors_Config" loggerWritesEvent="true" doc:name="Tenavu Errors"/>
-  <tenavu-audit:config name="Tenavu_Audit_Config" doc:name="Tenavu Audit"/>
+  <!-- The user of an audit event is [REDACTED] unless releaseUserId is true. -->
+  <tenavu-audit:config name="Tenavu_Audit_Config" releaseUserId="${audit.user.released}" doc:name="Tenavu Audit"/>
 
   <http:listener-config name="api-listener" doc:name="API listener">
     <http:listener-connection host="0.0.0.0" port="${http.port}"/>
