@@ -1,0 +1,24 @@
+# What every application of the company answers (Acme is fictitious). As the data policy, a real company
+# publishes this file once, in a jar that its applications depend on, at this same path.
+tenavu_errors: 1
+rows:
+  # The connector answers 504 to a timeout by itself. The company adds its own code to it.
+  "*:TIMEOUT":
+    status: 504
+    slug: upstream-timeout
+    title: Upstream timeout
+    detail: A system this API depends on did not answer in time.
+    code: ACME-504
+  # These two SOAP types are not in the connector's table: without a row they answer 500.
+  WSC:SOAP_FAULT:
+    status: 502
+    slug: upstream-error
+    title: Upstream error
+    detail: A system this API depends on failed.
+    code: ACME-502
+  WSC:CANNOT_DISPATCH:
+    status: 503
+    slug: upstream-unavailable
+    title: Upstream unavailable
+    detail: A system this API depends on cannot be reached.
+    code: ACME-503

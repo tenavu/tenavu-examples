@@ -1,10 +1,11 @@
-# The application's data policy (contract section 2). The floor applies on top of any of this.
+# The application's data policy: the company's rules, and its own on top. Cards, passwords and tokens
+# are protected with no file at all, and no policy can release them.
 tenavu_policy: 1
-# United Kingdom identifiers: sortCode, accountNumber, nino, nhsNumber, postcode and others.
-packs: [uk]
+extends: [acme-baseline]
 fields:
   - { name: holderName, class: personal }
-  # Hashed, so that the same customer can be followed across events without being named.
-  - { name: customerReference, class: personal, action: hash }
-# What stays readable in strict mode (tenavu.policy.mode=strict); everything else is redacted.
-allow: [orderId, transferId, amount, currency]
+  # remove: the field is not in the event.
+  - { name: giftMessage, class: personal, action: remove }
+# Never masked by the rules above, in any mode. In strict mode (tenavu.policy.mode=strict), these are
+# the only fields that stay readable. Do not list a field here that holds personal data.
+allow: [orderId, transferId, amount, currency, branch]

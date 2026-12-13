@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd">
+
+  <!--
+    A business rule with events of every level you choose by hand. They have a category of their own
+    (loggerCategory), so log4j2.xml can set the level of this rule alone: tenavu.logger.payments.risk.
+  -->
+  <sub-flow name="check-risk" doc:description="Refuses a payment over the limit, with an error of the application, and marks a high one for review. Called by process-payment.">
+    <tenavu-logger:log level="TRACE" tracePoint="internal" message="Risk limits read" eventName="payments.risk_limits_read" loggerCategory="payments.risk"
+      attributes="#[{'payment.limit': p('risk.limit') as Number, 'payment.review_from': p('risk.review') as Number}]" doc:name="TRACE: the limits"/>
+    <tenavu-logger:log level="DEBUG" tracePoint="internal" message="Payment checked against the limits" eventName="payments.risk_checked" loggerCategory="payments.risk"
+      processStage="risk_check" content="#[vars.request - 'card']" doc:name="DEBUG: what was checked"/>
+    <choice doc:name="How high is it?">
+      <when expression="#[vars.request.amount > (p('risk.limit') as Number)]">
+        <!-- The answer's "errors" member: it tells the caller which field to correct. -->
+        <set-variable variableName="tenavuErrorList" value="#[[{detail: 'must be at most ' ++ p('risk.limit'), pointer: '/amount'}]]" doc:name="Which field is wrong"/>
+        <raise-error type="PAYMENT:OVER_LIMIT" description="The amount is over the limit of one payment." doc:name="Refuse it"/>
+      </when>
+      <when expression="#[vars.request.amount >= (p('risk.review') as Number)]">
+        <tenavu-logger:log level="WARN" tracePoint="internal" message="High payment, to be reviewed" eventName="payments.review_required" loggerCategory="payments.risk"
+          outcome="review_required" attributes="#[{'payment.amount': vars.request.amount}]" doc:name="WARN: to be reviewed"/>
+      </when>
+    </choice>
+  </sub-flow>
+</mule>

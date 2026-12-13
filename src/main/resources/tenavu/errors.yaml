@@ -1,8 +1,19 @@
-# The application's rows of the error table of tenavu-errors. They win over its default table, which
-# already covers APIkit's errors, timeouts (504), refused connections (503) and failed HTTP
-# backends (502).
+# YOUR ERRORS. One row for each error type of the application: the type is the one you raise in a flow
+# (raise-error, error-mapping), and the row says what the caller gets.
+#
+# Lookup: these rows win over the company's (tenavu/errors/acme-errors.yaml), which win over the
+# connector's own table. That one already covers APIkit's errors, timeouts (504), refused connections
+# (503) and failed HTTP backends (502), so they need no row.
 tenavu_errors: 1
+extends: [acme-errors]
 rows:
+  # Business errors of a payment
+  PAYMENT:OVER_LIMIT:
+    status: 422
+    slug: payment-over-limit
+    title: Payment over the limit
+    detail: The amount is over the limit of one payment.
+    code: PAY-422
   PAYMENT:DECLINED:
     status: 402
     slug: payment-declined
@@ -15,23 +26,20 @@ rows:
     title: Duplicate payment
     detail: A payment with this orderId was already received.
     code: PAY-409
+  # A failure nobody is waiting for: it comes from the queue, so only the log has it.
+  SETTLEMENT:FAILED:
+    status: 500
+    slug: settlement-failed
+    title: Settlement failed
+    detail: The payment was taken, but it could not be settled.
+    code: SET-500
+  # Transfers and files
   TRANSFER:REJECTED:
     status: 422
     slug: transfer-rejected
     title: Transfer rejected
     detail: The bank rejected the transfer.
     code: TRF-422
-  # These two SOAP types are not in the default table (WSC:TIMEOUT is): without a row they answer 500.
-  WSC:SOAP_FAULT:
-    status: 502
-    slug: upstream-error
-    title: Upstream error
-    detail: The bank's service failed.
-  WSC:CANNOT_DISPATCH:
-    status: 503
-    slug: upstream-unavailable
-    title: Upstream unavailable
-    detail: The bank cannot be reached.
   FILE:ILLEGAL_PATH:
     status: 404
     slug: no-reconciliation-file

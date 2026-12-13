@@ -1,15 +1,44 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mule xmlns="http://www.mulesoft.org/schema/mule/core"
       xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:tenavu-errors="http://tenavu.com/schema/mule/tenavu-errors"
+      xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd">
+      xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://tenavu.com/schema/mule/tenavu-errors http://tenavu.com/schema/mule/tenavu-errors/current/mule-tenavu-errors.xsd
+        http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd">
 
   <!--
-    The only error handling of the application. The file below ships inside tenavu-errors: its handler
-    answers every failure with one problem (RFC 9457) and gives it to tenavu-logger, which writes one
-    "error" event. What each error type answers is in src/main/resources/tenavu/errors.yaml.
-    An application without tenavu-logger imports tenavu/errors.xml instead.
+    The error handler of every flow that has none of its own. Your errors are not here: what each
+    error type answers is a row of src/main/resources/tenavu/errors.yaml.
+    The connector ships this same handler: <import file="tenavu/errors-with-logger.xml"/> replaces
+    the <error-handler> below and Tenavu_Errors_Config, with defaultErrorHandler-ref="tenavu-errors". It is written out here so that you can see it.
   -->
-  <import file="tenavu/errors-with-logger.xml" doc:name="Tenavu Errors handler"/>
-  <configuration defaultErrorHandler-ref="tenavu-errors" doc:name="Default error handler"/>
+  <configuration defaultErrorHandler-ref="global-error-handler" doc:name="Default error handler"/>
+
+  <error-handler name="global-error-handler" doc:name="Global error handler">
+    <on-error-propagate logException="false" doc:name="Any error">
+      <!-- 1. The connector finds the error's row in tenavu/errors.yaml and builds the answer. -->
+      <tenavu-errors:handle config-ref="Tenavu_Errors_Config" target="handled" doc:name="Find the answer in errors.yaml"/>
+      <!-- 2. The http:error-response of the listener (payments-api.xml) sends these three variables. -->
+      <set-variable variableName="tenavuErrorStatus" value="#[vars.handled.status]" doc:name="Status"/>
+      <set-variable variableName="tenavuErrorBody" value="#[vars.handled.body]" mimeType="application/problem+json" doc:name="Body"/>
+      <set-variable variableName="tenavuErrorHeaders" value="#[vars.handled.headers]" doc:name="Headers"/>
+      <!-- 3. One error event for each failure, also when the error passes through more than one flow. -->
+      <choice doc:name="Logged before?">
+        <when expression="#[vars.handled.firstHandling]">
+          <try doc:name="A failed log never changes the answer">
+            <tenavu-logger:log tracePoint="error" message="Error handled" problem="#[vars.handled.body]"
+              status="#[if (vars.handled.answersHttp) vars.handled.status else null]" doc:name="Log the error"/>
+            <error-handler>
+              <on-error-continue logException="false" doc:name="Answer anyway">
+                <logger level="WARN" message="The error event could not be written" doc:name="Warn"/>
+              </on-error-continue>
+            </error-handler>
+          </try>
+        </when>
+      </choice>
+      <remove-variable variableName="handled" doc:name="Remove the result"/>
+    </on-error-propagate>
+  </error-handler>
 </mule>
