@@ -48,8 +48,17 @@
     <!-- log-json writes the event and also gives it to the flow, here for a system that reads files. -->
     <tenavu-logger:log-json tracePoint="internal" message="Payment settled" eventName="settlements.payment_settled" processStage="payment_settled"
       content="#[{orderId: vars.payment.orderId, amount: vars.payment.amount, currency: vars.payment.currency}]" target="settledEvent" doc:name="Log it, and keep the event"/>
-    <file:write config-ref="reconciliations" path="settled-payments.jsonl" mode="APPEND" doc:name="Add the event to a file">
-      <file:content>#[output text/plain --- (write(vars.settledEvent, 'application/json', {indent: false}) as String) ++ '\n']</file:content>
-    </file:write>
+    <try doc:name="The file is a copy">
+      <file:write config-ref="reconciliations" path="settled-payments.jsonl" mode="APPEND" doc:name="Add the event to a file">
+        <file:content>#[output text/plain --- (write(vars.settledEvent, 'application/json', {indent: false}) as String) ++ '\n']</file:content>
+      </file:write>
+      <error-handler>
+        <!-- The payment is settled and audited: a problem with the copy must not fail it. -->
+        <on-error-continue type="ANY" logException="false" doc:name="Go on without the copy">
+          <tenavu-logger:log level="WARN" tracePoint="internal" message="Settled payment not copied to the file" eventName="settlements.copy_failed"
+            attributes="#[{'error.type': error.errorType.namespace ++ ':' ++ error.errorType.identifier}]" doc:name="WARN: no copy"/>
+        </on-error-continue>
+      </error-handler>
+    </try>
   </flow>
 </mule>

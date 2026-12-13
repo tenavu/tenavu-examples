@@ -43,7 +43,7 @@ curl -i http://localhost:8081/api/payments -H 'X-Correlation-ID: my-first-id' -H
 ```
 
 The caller sees `201 Created` and nothing else. Now look for `my-first-id` in the console. These are
-the main lines, in order (the trace point and the message of each):
+the main lines, usually in this order (the trace point and the message of each):
 
 ```text
 server.start    Payment received                  the request, with the card masked
@@ -56,6 +56,11 @@ consumer.start  Payment to settle                 another flow, after the answer
 audit           Payment not settled               failure
 error           Error handled                     SETTLEMENT:FAILED, code SET-500, file and line
 ```
+
+The message is not tried again: it goes to the broker's dead letter queue, as
+[`common/global.xml`](src/main/mule/common/global.xml) sets.
+
+To run it again, change the `orderId`: one seen before answers 409.
 
 No flow passes the id along: Mule sends it with the message, and the connectors write it. Two ids help
 you search:
@@ -83,7 +88,7 @@ you search:
 | A message sent to a queue, and received from it | `producer.send` in [`impl/payments.xml`](src/main/mule/impl/payments.xml), `consumer.start` in [`impl/settlements.xml`](src/main/mule/impl/settlements.xml) |
 | Levels, and a category with a level of its own | [`impl/risk.xml`](src/main/mule/impl/risk.xml) and [`log4j2.xml`](src/main/resources/log4j2.xml) |
 | Fields of your own | `attributes` of *Card authorised* in [`impl/payments.xml`](src/main/mule/impl/payments.xml) |
-| The event as a value in the flow | `log-json` in [`impl/settlements.xml`](src/main/mule/impl/settlements.xml) |
+| The event as a value in the flow | `log-json` in [`impl/settlements.xml`](src/main/mule/impl/settlements.xml): it is added to `settled-payments.jsonl`, in the folder of the property `reconciliations.dir` |
 
 ### What is masked
 
@@ -159,12 +164,15 @@ To add an error, raise it in a flow and add its row to `errors.yaml`. The handle
 
 ### Your errors, the company's and the connector's
 
-The first table that has the error answers:
+An error is looked up in three tables. For the same key, the first one wins:
 
 1. **The application:** [`tenavu/errors.yaml`](src/main/resources/tenavu/errors.yaml), your business errors.
 2. **The company:** [`tenavu/errors/acme-errors.yaml`](src/main/resources/tenavu/errors/acme-errors.yaml),
    named in its `extends`.
 3. **The connector:** APIkit's errors, timeouts, refused connections and failed HTTP backends need no row.
+
+Among the rows of the application and the company, an exact type (`HTTP:TIMEOUT`) wins over
+`*:TIMEOUT`. A row `ANY` is tried last, after the connector's table.
 
 | Request | Answer | Where the answer comes from |
 |---|---|---|
@@ -176,7 +184,8 @@ The first table that has the error answers:
 
 The connector also ships this handler ready to import, in place of the one in step 2 and of the
 `tenavu-errors:config`: see *With tenavu-logger* in
-[its README](https://github.com/tenavu/tenavu-errors#with-tenavu-logger).
+[its README](https://github.com/tenavu/tenavu-errors#with-tenavu-logger). Then also set
+`defaultErrorHandler-ref="tenavu-errors"`, the name of the shipped handler.
 
 ## tenavu-audit: who did what
 
@@ -226,7 +235,7 @@ bruno/                     the requests
 1. Copy the three `com.tenavu` dependencies and the `central-snapshots` repository from
    [`pom.xml`](pom.xml). Mind the names: `tenavu-logger-connector`, `tenavu-errors-connector` (with an
    *s*) and `tenavu-audit-connector`. There is no release yet, only `1.0.0-SNAPSHOT`.
-2. Copy the `tenavu` properties of [`config.yaml`](src/main/resources/properties/config.yaml) and
+2. Copy the `tenavu` and `audit` properties of [`config.yaml`](src/main/resources/properties/config.yaml) and
    [`config-local.yaml`](src/main/resources/properties/config-local.yaml), and put your values: step 4
    reads them, and without `tenavu.environment.name` the application does not deploy.
 3. Copy [`common/error-handler.xml`](src/main/mule/common/error-handler.xml), and give each listener

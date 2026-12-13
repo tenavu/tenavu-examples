@@ -12,7 +12,7 @@
     The error handler of every flow that has none of its own. Your errors are not here: what each
     error type answers is a row of src/main/resources/tenavu/errors.yaml.
     The connector ships this same handler: <import file="tenavu/errors-with-logger.xml"/> replaces
-    the <error-handler> below and Tenavu_Errors_Config. It is written out here so that you can see it.
+    the <error-handler> below and Tenavu_Errors_Config, with defaultErrorHandler-ref="tenavu-errors". It is written out here so that you can see it.
   -->
   <configuration defaultErrorHandler-ref="global-error-handler" doc:name="Default error handler"/>
 

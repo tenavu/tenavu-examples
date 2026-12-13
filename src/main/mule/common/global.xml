@@ -66,7 +66,9 @@
   <!-- An ActiveMQ broker inside the application, with nothing on disk: the queue is lost when it stops. -->
   <jms:config name="settlement-queue" doc:name="Settlement broker">
     <jms:active-mq-connection>
-      <jms:factory-configuration brokerUrl="vm://payments?broker.persistent=false&amp;broker.useJmx=false"/>
+      <!-- No second attempt: a message whose settlement fails goes to the broker's dead letter queue
+           (ActiveMQ.DLQ), and the log says why. With attempts, each one would write its own events and audit. -->
+      <jms:factory-configuration brokerUrl="vm://payments?broker.persistent=false&amp;broker.useJmx=false" maxRedelivery="0"/>
     </jms:active-mq-connection>
   </jms:config>
   <file:config name="reconciliations" doc:name="Reconciliation files">

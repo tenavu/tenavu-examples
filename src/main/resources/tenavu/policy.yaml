@@ -6,5 +6,6 @@ fields:
   - { name: holderName, class: personal }
   # remove: the field is not in the event.
   - { name: giftMessage, class: personal, action: remove }
-# What stays readable in strict mode (tenavu.policy.mode=strict); everything else is redacted.
+# Never masked by the rules above, in any mode. In strict mode (tenavu.policy.mode=strict), these are
+# the only fields that stay readable. Do not list a field here that holds personal data.
 allow: [orderId, transferId, amount, currency, branch]

@@ -22,7 +22,7 @@
   <sub-flow name="post-to-app">
     <http:request method="#[vars.method default 'POST']" config-ref="test-client" path="#[vars.path]" target="answer" targetValue="#[output application/java --- {status: attributes.statusCode, body: if (attributes.headers.'content-type' contains 'json') payload else null}]" doc:name="Call the application">
       <http:body>#[vars.body]</http:body>
-      <http:headers>#[{'Authorization': 'Bearer synthetic-token-123456789', 'client_id': 'synthetic-client-1', 'Content-Type': vars.contentType default 'application/json'}]</http:headers>
+      <http:headers>#[{'Authorization': 'Bearer synthetic-token-123456789', 'client_id': 'synthetic-client-1', 'X-User-Id': 'synthetic-user-1', 'Content-Type': vars.contentType default 'application/json'}]</http:headers>
       <http:response-validator>
         <http:success-status-code-validator values="200..599"/>
       </http:response-validator>
@@ -504,7 +504,12 @@
     <munit:validation>
       <munit-tools:assert-that expression="#[vars.response]" is="#[MunitTools::equalTo(201)]"/>
       <munit-tools:assert-that doc:name="One id and one business key, in every line of the log and of the audit"
-        expression="#[[sizeOf(vars.all.'tenavu.correlation_id' distinctBy $), vars.all.'tenavu.business.key' distinctBy $]]" is="#[MunitTools::equalTo([1, ['ORDER-SETTLED']])]"/>
+        expression="#[[sizeOf(vars.all groupBy ($.'tenavu.correlation_id' default 'none')), sizeOf(vars.all.*'tenavu.correlation_id') == sizeOf(vars.all), vars.all.'tenavu.business.key' distinctBy $]]" is="#[MunitTools::equalTo([1, true, ['ORDER-SETTLED']])]"/>
+      <munit-tools:assert-that doc:name="The user of the request, in both audit lines"
+        expression="#[(vars.all filter ($.'otel.event.name' == 'tenavu.audit')).'user.id']" is="#[MunitTools::equalTo(['synthetic-user-1', 'synthetic-user-1'])]"/>
+      <file:read path="#[p('reconciliations.dir') ++ '/settled-payments.jsonl']" target="copy" outputMimeType="text/plain" doc:name="Read the copy"/>
+      <munit-tools:assert-that doc:name="log-json gave the event to the flow, which copied it: one line of JSON"
+        expression="#[output application/java --- ((vars.copy as String splitBy '\n') filter ($ contains 'ORDER-SETTLED')) map read($, 'application/json').'otel.event.name']" is="#[MunitTools::equalTo(['settlements.payment_settled'])]"/>
       <munit-tools:assert-that doc:name="The settlement's own events"
         expression="#[do { var c = vars.events filter ($.'tenavu.flow.name' == 'settle-payment') --- [c[0].'tenavu.trace_point', c[-1].'tenavu.trace_point', c[-1].'tenavu.outcome'] }]"
         is="#[MunitTools::equalTo(['consumer.start', 'consumer.end', 'success'])]"/>
@@ -513,7 +518,7 @@
     </munit:validation>
   </munit:test>
 
-  <munit:test name="settlement-fails-after-the-answer" description="The caller has its 201; the error is only in the log, once, with the id of the request">
+  <munit:test name="settlement-fails-after-the-answer" description="The caller has its 201; the error is only in the log, with the id of the request">
     <munit:enable-flow-sources>
       <munit:enable-flow-source value="payments-api-main"/>
       <munit:enable-flow-source value="post:\payments:application\json:payments-api-config"/>
