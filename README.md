@@ -71,6 +71,41 @@ Every error answers the same shape (`code` only when the error's row in `errors.
 }
 ```
 
+## How an error becomes an answer
+
+A declined card, step by step:
+
+1. **Your flow raises the error.** In [`impl/payments.xml`](src/main/mule/impl/payments.xml), an
+   `error-mapping` turns the processor's `HTTP:FORBIDDEN` into `PAYMENT:DECLINED`. For a rule of your
+   own, use `raise-error`, as `PAYMENT:DUPLICATE` does.
+2. **The global error handler catches it.** In
+   [`common/error-handler.xml`](src/main/mule/common/error-handler.xml), the operation
+   `tenavu-errors:handle` looks for the error type in your table.
+3. **Your table says what to answer.** It is
+   [`src/main/resources/tenavu/errors.yaml`](src/main/resources/tenavu/errors.yaml), always at that path:
+
+   ```yaml
+   PAYMENT:DECLINED:
+     status: 402
+     slug: payment-declined
+     title: Payment declined
+     detail: The card processor declined the payment.
+     code: PAY-402
+   ```
+
+4. **The listener sends it.** The `http:error-response` of
+   [`payments-api.xml`](src/main/mule/payments-api.xml) sends the status, body and headers that the
+   handler left in variables.
+
+To add an error, raise it in a flow and add its row to `errors.yaml`. The handler does not change.
+APIkit's errors, timeouts, refused connections and failed HTTP backends need no row.
+
+The connector also ships this handler ready to import, in place of the one in step 2 and of the
+`tenavu-errors:config`: see *With tenavu-logger* in
+[its README](https://github.com/tenavu/tenavu-errors#with-tenavu-logger).
+
+## The events
+
 The console shows the events. Those of one request share `tenavu.correlation_id`, and those of one
 payment `tenavu.business.key`.
 
@@ -80,7 +115,7 @@ payment `tenavu.business.key`.
 src/main/mule/
   payments-api.xml         the listener, the APIkit router and one flow per operation
   common/global.xml        properties and connector configurations
-  common/error-handler.xml the handler of tenavu-errors, as the default one
+  common/error-handler.xml the global error handler, which calls tenavu-errors
   impl/                    what each operation does
   mocks/                   the simulated card processor and bank
 src/main/resources/
@@ -102,8 +137,9 @@ bruno/                     the requests
    [`config-local.yaml`](src/main/resources/properties/config-local.yaml), and put your values: step 4
    reads them, and without `tenavu.environment.name` the application does not deploy.
 3. Copy [`common/error-handler.xml`](src/main/mule/common/error-handler.xml), and give each listener
-   the `http:error-response` block of [`payments-api.xml`](src/main/mule/payments-api.xml).
-4. Add the `tenavu-logger:config` and `tenavu-audit:config` of
+   the `http:error-response` block of [`payments-api.xml`](src/main/mule/payments-api.xml). Put your
+   errors in `src/main/resources/tenavu/errors.yaml`.
+4. Add the `tenavu-logger:config`, `tenavu-errors:config` and `tenavu-audit:config` of
    [`common/global.xml`](src/main/mule/common/global.xml).
 
 If Maven does not find a connector, check the name, and that your `settings.xml` has no mirror that

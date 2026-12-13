@@ -15,7 +15,7 @@
       <http:response statusCode="#[vars.httpStatus default 200]">
         <http:headers>#[vars.outboundHeaders default {}]</http:headers>
       </http:response>
-      <!-- The block every listener needs to answer what tenavu-errors decided (its README, "The listener block"). -->
+      <!-- Sends the answer that common/error-handler.xml prepared with tenavu-errors. Every listener needs this block. -->
       <http:error-response statusCode="#[vars.tenavuErrorStatus default 500]">
         <http:body><![CDATA[#[output application/problem+json --- vars.tenavuErrorBody default {"type": "urn:tenavu:problem:internal", title: "Internal error", status: 500, detail: "The application could not complete the request. Report it with the correlationId.", correlationId: correlationId}]]]></http:body>
         <http:headers><![CDATA[#[vars.tenavuErrorHeaders default {}]]]></http:headers>
