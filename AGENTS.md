@@ -1,8 +1,8 @@
 # tenavu-examples: project context
 
-One Mule 4 application, at the root of the repository, that shows `tenavu-logger`, `tenavu-errors`
-and `tenavu-audit` together. Its reader is a Mule developer who imports it into Anypoint Studio or
-Anypoint Code Builder.
+One Mule 4 application, at the root of the repository, that shows `tenavu-logger`, `tenavu-errors`,
+`tenavu-audit` and `tenavu-circuit-breaker` together. Its reader is a Mule developer who imports it
+into Anypoint Studio or Anypoint Code Builder.
 
 Stack: Mule 4, Java 17, Maven, MUnit, Docker, GitHub Actions
 Standards: none

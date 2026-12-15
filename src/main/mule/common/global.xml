@@ -11,6 +11,7 @@
       xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
       xmlns:tenavu-errors="http://tenavu.com/schema/mule/tenavu-errors"
       xmlns:tenavu-audit="http://tenavu.com/schema/mule/tenavu-audit"
+      xmlns:tenavu-circuit-breaker="http://tenavu.com/schema/mule/tenavu-circuit-breaker"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
         http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
@@ -22,7 +23,8 @@
         http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd
         http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd
         http://tenavu.com/schema/mule/tenavu-errors http://tenavu.com/schema/mule/tenavu-errors/current/mule-tenavu-errors.xsd
-        http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd">
+        http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd
+        http://tenavu.com/schema/mule/tenavu-circuit-breaker http://tenavu.com/schema/mule/tenavu-circuit-breaker/current/mule-tenavu-circuit-breaker.xsd">
 
   <!-- The environment: config-<mule.env>.yaml. On CloudHub, set the property mule.env (dev, for example). -->
   <global-property name="mule.env" value="local" doc:name="Environment"/>
@@ -37,6 +39,8 @@
   <tenavu-errors:config name="Tenavu_Errors_Config" loggerWritesEvent="true" doc:name="Tenavu Errors"/>
   <!-- The user of an audit event is [REDACTED] unless releaseUserId is true. -->
   <tenavu-audit:config name="Tenavu_Audit_Config" releaseUserId="${audit.user.released}" doc:name="Tenavu Audit"/>
+  <!-- Marker config: tunables live on each execute call (see charge-card). -->
+  <tenavu-circuit-breaker:config name="Tenavu_Circuit_Breaker_Config" doc:name="Tenavu Circuit Breaker"/>
 
   <http:listener-config name="api-listener" doc:name="API listener">
     <http:listener-connection host="0.0.0.0" port="${http.port}"/>

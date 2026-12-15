@@ -6,13 +6,15 @@
       xmlns:jms="http://www.mulesoft.org/schema/mule/jms"
       xmlns:tenavu-logger="http://tenavu.com/schema/mule/tenavu-logger"
       xmlns:tenavu-audit="http://tenavu.com/schema/mule/tenavu-audit"
+      xmlns:tenavu-circuit-breaker="http://tenavu.com/schema/mule/tenavu-circuit-breaker"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
         http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
         http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
         http://www.mulesoft.org/schema/mule/jms http://www.mulesoft.org/schema/mule/jms/current/mule-jms.xsd
         http://tenavu.com/schema/mule/tenavu-logger http://tenavu.com/schema/mule/tenavu-logger/current/mule-tenavu-logger.xsd
-        http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd">
+        http://tenavu.com/schema/mule/tenavu-audit http://tenavu.com/schema/mule/tenavu-audit/current/mule-tenavu-audit.xsd
+        http://tenavu.com/schema/mule/tenavu-circuit-breaker http://tenavu.com/schema/mule/tenavu-circuit-breaker/current/mule-tenavu-circuit-breaker.xsd">
 
   <sub-flow name="process-payment" doc:description="Checks the risk, keeps the payment, charges the card and queues the payment for settlement. Called by POST /payments.">
     <set-variable variableName="request" value="#[payload]" doc:name="Keep the request"/>
@@ -65,19 +67,24 @@
     </choice>
   </sub-flow>
 
-  <sub-flow name="charge-card" doc:description="Asks the card processor to authorise the payment and audits its answer, whatever it is. Called by process-payment.">
+  <sub-flow name="charge-card" doc:description="Asks the card processor to authorise the payment and audits its answer, whatever it is. Called by process-payment. The HTTP call sits inside the circuit breaker so timeouts and connectivity failures can open the circuit.">
     <try doc:name="Audit the authorisation">
       <!-- The target is on log-request, not on the call inside it: with one there, the event would have no status. -->
       <tenavu-logger:log-request eventName="payments.card_authorisation" message="Card authorisation" peer="card-processor"
         processStage="card_authorisation" target="authorisation" doc:name="Log the authorisation call">
-        <http:request method="POST" config-ref="card-processor" path="/processor/authorise" doc:name="Ask the card processor">
-          <!-- A refused card has its own error type, so that its answer is one row of tenavu/errors.yaml. -->
-          <error-mapping sourceType="HTTP:FORBIDDEN" targetType="PAYMENT:DECLINED"/>
-          <http:body>#[output application/json --- {amount: vars.request.amount, currency: vars.request.currency, card: vars.request.card}]</http:body>
-          <!-- Sends the business key on: the events of the next application then carry it too. -->
-          <http:headers>#[TenavuLogger::businessHeaders(vars.request.orderId)]</http:headers>
-          <http:query-params>#[{scenario: vars.request.simulate default 'approved'}]</http:query-params>
-        </http:request>
+        <!-- Declined cards (HTTP:FORBIDDEN -> PAYMENT:DECLINED) do not count as circuit failures. -->
+        <tenavu-circuit-breaker:execute circuitBreakerKey="card-processor"
+          failureErrorTypes="HTTP:TIMEOUT,HTTP:CONNECTIVITY,HTTP:INTERNAL_SERVER_ERROR"
+          doc:name="Circuit breaker around the card processor">
+          <http:request method="POST" config-ref="card-processor" path="/processor/authorise" doc:name="Ask the card processor">
+            <!-- A refused card has its own error type, so that its answer is one row of tenavu/errors.yaml. -->
+            <error-mapping sourceType="HTTP:FORBIDDEN" targetType="PAYMENT:DECLINED"/>
+            <http:body>#[output application/json --- {amount: vars.request.amount, currency: vars.request.currency, card: vars.request.card}]</http:body>
+            <!-- Sends the business key on: the events of the next application then carry it too. -->
+            <http:headers>#[TenavuLogger::businessHeaders(vars.request.orderId)]</http:headers>
+            <http:query-params>#[{scenario: vars.request.simulate default 'approved'}]</http:query-params>
+          </http:request>
+        </tenavu-circuit-breaker:execute>
       </tenavu-logger:log-request>
       <tenavu-audit:audit config-ref="Tenavu_Audit_Config" action="authorise" resourceType="payment" outcome="success" message="Payment authorised"
         resourceId="#[vars.request.orderId]" businessKey="#[vars.request.orderId]" clientId="#[vars.clientId]" userId="#[vars.userId]" doc:name="Audit: authorised"/>

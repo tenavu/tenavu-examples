@@ -11,16 +11,17 @@
   <packaging>mule-application</packaging>
 
   <name>payments-app</name>
-  <description>Example Mule application of the tenavu connectors: logger, errors and audit</description>
+  <description>Example Mule application of the tenavu connectors: logger, errors, audit and circuit breaker</description>
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>17</maven.compiler.release>
-    <app.runtime>4.9.0</app.runtime>
+    <app.runtime>4.9.1</app.runtime>
     <tenavu-logger.version>1.0.0-SNAPSHOT</tenavu-logger.version>
     <tenavu-errors.version>1.0.0-SNAPSHOT</tenavu-errors.version>
     <tenavu-audit.version>1.0.0-SNAPSHOT</tenavu-audit.version>
-    <!-- The newest versions seen to run on Mule 4.9.0. -->
+    <tenavu-circuit-breaker.version>2.0.2-SNAPSHOT</tenavu-circuit-breaker.version>
+    <!-- The newest versions seen to run on Mule 4.9.x (app.runtime 4.9.1 for the circuit breaker). -->
     <mule-maven-plugin.version>4.9.1</mule-maven-plugin.version>
     <munit.version>3.6.3</munit.version>
     <mule-http-connector.version>1.11.3</mule-http-connector.version>
@@ -52,6 +53,12 @@
       <groupId>com.tenavu</groupId>
       <artifactId>tenavu-audit-connector</artifactId>
       <version>${tenavu-audit.version}</version>
+      <classifier>mule-plugin</classifier>
+    </dependency>
+    <dependency>
+      <groupId>com.tenavu</groupId>
+      <artifactId>tenavu-circuit-breaker-connector</artifactId>
+      <version>${tenavu-circuit-breaker.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
     <dependency>

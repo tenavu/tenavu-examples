@@ -1,6 +1,6 @@
 # tenavu-examples
 
-A Mule 4 application that shows what the three [tenavu](https://github.com/tenavu) connectors do, in
+A Mule 4 application that shows what the [tenavu](https://github.com/tenavu) connectors do, in
 a payments API where **one id follows a payment** from the request to its settlement. This repository **is** the Mule project: clone it and import it into
 Anypoint Studio or open it in Anypoint Code Builder.
 
@@ -9,6 +9,7 @@ Anypoint Studio or open it in Anypoint Code Builder.
 | [`tenavu-logger`](https://github.com/tenavu/tenavu-logger) | What happened: one line of JSON per event, with sensitive data masked | [`payments-api.xml`](src/main/mule/payments-api.xml), [`impl/`](src/main/mule/impl), [`tenavu/policy.yaml`](src/main/resources/tenavu/policy.yaml) |
 | [`tenavu-errors`](https://github.com/tenavu/tenavu-errors) | What the caller sees: every failure answers an RFC 9457 problem and writes one `error` event | [`common/error-handler.xml`](src/main/mule/common/error-handler.xml), [`tenavu/errors.yaml`](src/main/resources/tenavu/errors.yaml) |
 | [`tenavu-audit`](https://github.com/tenavu/tenavu-audit) | Who did what to which record, and the outcome | [`impl/payments.xml`](src/main/mule/impl/payments.xml), [`impl/settlements.xml`](src/main/mule/impl/settlements.xml) |
+| [`tenavu-circuit-breaker`](https://github.com/tenavu/tenavu-circuit-breaker) | Stops calling the card processor when its recent failure rate is too high | [`impl/payments.xml`](src/main/mule/impl/payments.xml) (`charge-card`), [`tenavu/errors.yaml`](src/main/resources/tenavu/errors.yaml) (`TENAVU-CIRCUIT-BREAKER:OPEN`) |
 
 All data is fictitious. The card processor, the bank, the database and the queue run inside the
 application, so there is nothing to install beside it.
@@ -230,19 +231,32 @@ bruno/                     the requests
 .docker/                   optional: Mule CE in Docker
 ```
 
+## tenavu-circuit-breaker: stop calling a failing peer
+
+The card authorisation call in `charge-card` sits inside
+`tenavu-circuit-breaker:execute` with key `card-processor`. Timeouts, refused connections and
+HTTP 500 from the processor count as circuit failures; a declined card (`PAYMENT:DECLINED`) does
+not. When the circuit is open, the call is not attempted and the API answers `503` with code
+`CB-503` (`TENAVU-CIRCUIT-BREAKER:OPEN` in [`errors.yaml`](src/main/resources/tenavu/errors.yaml)).
+
+The MUnit suite does not open the circuit: defaults need enough failures in the window first. To
+see it open locally, lower `minimumCalls` / `windowSize` on that `execute` and repeat
+`simulate=error` or `simulate=timeout`.
+
 ## Use the connectors in your own application
 
-1. Copy the three `com.tenavu` dependencies and the `central-snapshots` repository from
+1. Copy the four `com.tenavu` dependencies and the `central-snapshots` repository from
    [`pom.xml`](pom.xml). Mind the names: `tenavu-logger-connector`, `tenavu-errors-connector` (with an
-   *s*) and `tenavu-audit-connector`. There is no release yet, only `1.0.0-SNAPSHOT`.
+   *s*), `tenavu-audit-connector` and `tenavu-circuit-breaker-connector`. Logger, errors and audit
+   are still `1.0.0-SNAPSHOT`; the circuit breaker is `2.0.2-SNAPSHOT`.
 2. Copy the `tenavu` and `audit` properties of [`config.yaml`](src/main/resources/properties/config.yaml) and
    [`config-local.yaml`](src/main/resources/properties/config-local.yaml), and put your values: step 4
    reads them, and without `tenavu.environment.name` the application does not deploy.
 3. Copy [`common/error-handler.xml`](src/main/mule/common/error-handler.xml), and give each listener
    the `http:error-response` block of [`payments-api.xml`](src/main/mule/payments-api.xml). Put your
    errors in `src/main/resources/tenavu/errors.yaml`.
-4. Add the `tenavu-logger:config`, `tenavu-errors:config` and `tenavu-audit:config` of
-   [`common/global.xml`](src/main/mule/common/global.xml).
+4. Add the `tenavu-logger:config`, `tenavu-errors:config`, `tenavu-audit:config` and
+   `tenavu-circuit-breaker:config` of [`common/global.xml`](src/main/mule/common/global.xml).
 
 If Maven does not find a connector, check the name, and that your `settings.xml` has no mirror that
 catches every repository (`<mirrorOf>*</mirrorOf>`).

@@ -4,8 +4,10 @@
 FROM --platform=$BUILDPLATFORM eclipse-temurin:17-jre@sha256:d5ba8a33c5ed157816c148ec3010926438430d197cd435324c9ef17fd86df75f AS runtime
 
 # The standalone runtime from MuleSoft's public repository, checked against its published SHA-256.
-ADD --checksum=sha256:f66a8fac33918a2ba9c23993e8cc467eeddab80b79029fa0039d0a17851f97a8 \
-    https://repository.mulesoft.org/releases/org/mule/distributions/mule-standalone/4.9.0/mule-standalone-4.9.0.tar.gz \
+# Standalone CE has no 4.9.1 build; 4.10.0 is the next public tarball that meets
+# tenavu-circuit-breaker's minMuleVersion (4.9.1). MUnit uses app.runtime 4.9.1.
+ADD --checksum=sha256:49c3e9cdd96adc42f0bf0b326836e92833f3b07f0763a4e87df2adf2584e129c \
+    https://repository.mulesoft.org/releases/org/mule/distributions/mule-standalone/4.10.0/mule-standalone-4.10.0.tar.gz \
     /tmp/mule.tar.gz
 
 # Without the flush, the last lines wait in the wrapper's buffer and are missing from "docker logs".
