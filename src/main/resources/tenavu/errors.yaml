@@ -26,6 +26,13 @@ rows:
     title: Duplicate payment
     detail: A payment with this orderId was already received.
     code: PAY-409
+  # Raised by tenavu-circuit-breaker when the card-processor circuit is open.
+  TENAVU-CIRCUIT-BREAKER:OPEN:
+    status: 503
+    slug: circuit-open
+    title: Card processor unavailable
+    detail: The circuit for the card processor is open; the call was not attempted.
+    code: CB-503
   # A failure nobody is waiting for: it comes from the queue, so only the log has it.
   SETTLEMENT:FAILED:
     status: 500

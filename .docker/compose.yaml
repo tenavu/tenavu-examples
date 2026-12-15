@@ -4,7 +4,7 @@
 name: tenavu-examples
 services:
   payments-app:
-    # Mule CE 4.9.0 has no native launcher for Linux on ARM: on Apple Silicon this runs emulated.
+    # Mule CE standalone has no native launcher for Linux on ARM: on Apple Silicon this runs emulated.
     platform: linux/amd64
     build:
       context: ..
