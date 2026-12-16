@@ -28,7 +28,7 @@
     <mule-apikit-module.version>1.13.7</mule-apikit-module.version>
     <mule-file-connector.version>1.5.5</mule-file-connector.version>
     <mule-db-connector.version>1.16.0</mule-db-connector.version>
-    <mule-jms-connector.version>1.10.3</mule-jms-connector.version>
+    <mule-jms-connector.version>2.0.0</mule-jms-connector.version>
     <mule-wsc-connector.version>2.1.4</mule-wsc-connector.version>
     <h2.version>2.2.224</h2.version>
     <activemq.version>5.19.8</activemq.version>
