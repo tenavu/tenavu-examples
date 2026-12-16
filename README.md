@@ -254,10 +254,9 @@ for all of them.
 
 ## Use the connectors in your own application
 
-1. Copy the four `com.tenavu` dependencies and the `central-snapshots` repository from
-   [`pom.xml`](pom.xml). Mind the names: `tenavu-logger-connector`, `tenavu-errors-connector` (with an
-   *s*), `tenavu-audit-connector` and `tenavu-circuit-breaker-connector`. Logger, errors and audit
-   are still `1.0.0-SNAPSHOT`; the circuit breaker is `2.0.2-SNAPSHOT`.
+1. Copy the four `com.tenavu` dependencies from [`pom.xml`](pom.xml); they are on Maven Central, so no
+   other repository is needed for them. Mind the names: `tenavu-logger-connector`, `tenavu-errors-connector`
+   (with an *s*), `tenavu-audit-connector` and `tenavu-circuit-breaker-connector`.
 2. Copy the `tenavu` and `audit` properties of [`config.yaml`](src/main/resources/properties/config.yaml) and
    [`config-local.yaml`](src/main/resources/properties/config-local.yaml), and put your values: step 4
    reads them, and without `tenavu.environment.name` the application does not deploy.

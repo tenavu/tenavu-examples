@@ -28,7 +28,7 @@ updates:
     # Java stays at 17, what CE 4.9.x runs on.
     ignore:
       - dependency-name: eclipse-temurin
-        versions: ["[18,)"]
+        versions: [">= 18"]
   - package-ecosystem: maven
     directory: /
     schedule:
@@ -37,9 +37,8 @@ updates:
       default-days: 7
     commit-message:
       prefix: build
-    # The tenavu connectors are SNAPSHOTs. The other versions ignored here do not run on Mule CE 4.9.x.
+    # The versions ignored here do not run on Mule CE 4.9.x.
     ignore:
-      - dependency-name: "com.tenavu:*"
       - dependency-name: "com.mulesoft.munit:munit-runner"
         versions: ["[3.7,)"]
       - dependency-name: "com.mulesoft.munit:munit-tools"
