@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The tenavu connectors are SNAPSHOTs on the Central Portal until their first release. -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -17,9 +16,9 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>17</maven.compiler.release>
     <app.runtime>4.9.1</app.runtime>
-    <tenavu-logger.version>1.0.0-SNAPSHOT</tenavu-logger.version>
-    <tenavu-errors.version>1.0.0-SNAPSHOT</tenavu-errors.version>
-    <tenavu-audit.version>1.0.0-SNAPSHOT</tenavu-audit.version>
+    <tenavu-logger.version>1.0.0</tenavu-logger.version>
+    <tenavu-errors.version>1.0.0</tenavu-errors.version>
+    <tenavu-audit.version>1.0.0</tenavu-audit.version>
     <tenavu-circuit-breaker.version>2.1.0</tenavu-circuit-breaker.version>
     <!-- The newest versions seen to run on Mule 4.9.x (app.runtime 4.9.1 for the circuit breaker). -->
     <mule-maven-plugin.version>4.9.1</mule-maven-plugin.version>
@@ -235,17 +234,6 @@
       <url>https://repository.mulesoft.org/nexus/content/repositories/public/</url>
       <snapshots>
         <enabled>false</enabled>
-      </snapshots>
-    </repository>
-    <!-- The SNAPSHOTs of the tenavu connectors; not needed after their first release. -->
-    <repository>
-      <id>central-snapshots</id>
-      <url>https://central.sonatype.com/repository/maven-snapshots/</url>
-      <releases>
-        <enabled>false</enabled>
-      </releases>
-      <snapshots>
-        <enabled>true</enabled>
       </snapshots>
     </repository>
   </repositories>
