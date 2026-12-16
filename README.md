@@ -181,6 +181,7 @@ Among the rows of the application and the company, an exact type (`HTTP:TIMEOUT`
 | `2-errors/invalid` | 400 | The connector: an APIkit error |
 | `2-errors/processor-error` | 502 | The connector: a failed backend |
 | `2-errors/processor-timeout` | 504 `ACME-504` | The company: its own code on a timeout |
+| `2-errors/circuit-open` | 503 `CB-503` | The circuit breaker: the processor is not called |
 | `4-transfers/rejected-transfer` | 422 `TRF-422` | The application: a SOAP fault that is a refusal. Its reason, which names the account, is in no answer and no event |
 
 The connector also ships this handler ready to import, in place of the one in step 2 and of the
@@ -239,9 +240,17 @@ HTTP 500 from the processor count as circuit failures; a declined card (`PAYMENT
 not. When the circuit is open, the call is not attempted and the API answers `503` with code
 `CB-503` (`TENAVU-CIRCUIT-BREAKER:OPEN` in [`errors.yaml`](src/main/resources/tenavu/errors.yaml)).
 
-The MUnit suite does not open the circuit: defaults need enough failures in the window first. To
-see it open locally, lower `minimumCalls` / `windowSize` on that `execute` and repeat
-`simulate=error` or `simulate=timeout`.
+The numbers are properties, in the `circuit` block of
+[`config.yaml`](src/main/resources/properties/config.yaml): over the last 20 calls, once 10 were
+made, more than 50 % failed opens the circuit for 30 s. On your machine,
+[`config-local.yaml`](src/main/resources/properties/config-local.yaml) makes them small: run
+`2-errors/processor-error` five times, then `2-errors/circuit-open` answers `503` at once,
+without calling the processor; 10 s later, a good payment closes the circuit again. The MUnit test
+`circuit-opens-and-closes` does the same with a 1 s wait.
+
+The state of the circuit is kept in the runtime's persistent Object Store, which CloudHub 2.0
+shares across the replicas of an application: one replica that sees the failures opens the circuit
+for all of them.
 
 ## Use the connectors in your own application
 

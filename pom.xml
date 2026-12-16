@@ -213,6 +213,8 @@
             <tenavu.logger.lines>${tenavu.logger.lines}</tenavu.logger.lines>
             <tenavu.policy.hash_key>test-only-key</tenavu.policy.hash_key>
             <reconciliations.dir>${project.build.directory}</reconciliations.dir>
+            <!-- The circuit of config-local.yaml, open for 1 s instead of 10. -->
+            <circuit.resetTimeout>1000</circuit.resetTimeout>
           </systemPropertyVariables>
         </configuration>
       </plugin>

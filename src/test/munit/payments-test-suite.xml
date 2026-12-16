@@ -652,4 +652,43 @@
       <munit-tools:assert-that expression="#[output application/java --- ['5555555555554444', 'John Broken'] filter ((vars.allLines as String) contains $)]" is="#[MunitTools::equalTo([])]"/>
     </munit:validation>
   </munit:test>
+
+  <munit:test name="circuit-opens-and-closes" description="Five failed calls open the circuit: 503 without calling the processor; after resetTimeout one good call closes it">
+    <munit:enable-flow-sources>
+      <munit:enable-flow-source value="payments-api-main"/>
+      <munit:enable-flow-source value="post:\payments:application\json:payments-api-config"/>
+      <munit:enable-flow-source value="card-processor-mock-flow"/>
+    </munit:enable-flow-sources>
+    <munit:execution>
+      <foreach collection="#[1 to 5]" doc:name="Five calls the processor fails">
+        <set-variable variableName="order" value="#['ORDER-CIRCUIT-' ++ payload]"/>
+        <set-variable variableName="simulate" value="error"/>
+        <flow-ref name="set-payment"/>
+        <flow-ref name="post-to-app"/>
+        <set-variable variableName="failed" value="#[(vars.failed default []) + vars.response]"/>
+      </foreach>
+      <set-variable variableName="order" value="ORDER-CIRCUIT-OPEN"/>
+      <set-variable variableName="simulate" value="approved"/>
+      <flow-ref name="set-payment"/>
+      <flow-ref name="post-to-app"/>
+      <set-variable variableName="open" value="#[vars.answer]"/>
+      <flow-ref name="read-lines"/>
+      <munit-tools:sleep time="1200" timeUnit="MILLISECONDS" doc:name="Past resetTimeout (1 s in the tests)"/>
+      <set-variable variableName="order" value="ORDER-CIRCUIT-CLOSED"/>
+      <flow-ref name="set-payment"/>
+      <flow-ref name="post-to-app"/>
+    </munit:execution>
+    <munit:validation>
+      <!-- Tests run in any order: a failure of another test may already be in the window, so the circuit
+           can open before the fifth call (503), and a late processor gives 504. Each of the five failed. -->
+      <munit-tools:assert-that doc:name="Each of the five calls failed" expression="#[vars.failed filter not ([502, 503, 504] contains $)]" is="#[MunitTools::equalTo([])]"/>
+      <munit-tools:assert-that doc:name="Then the circuit answered, although this card would be approved"
+        expression="#[[vars.open.status, vars.open.body.code, vars.open.body.correlationId != null]]" is="#[MunitTools::equalTo([503, 'CB-503', true])]"/>
+      <munit-tools:assert-that doc:name="The processor was not called: no status on the call"
+        expression="#[do { var c = vars.byName.'payments.card_authorisation'[1] --- [c.'error.type', c.'http.response.status_code'] }]"
+        is="#[MunitTools::equalTo(['TENAVU-CIRCUIT-BREAKER:OPEN', null])]"/>
+      <munit-tools:assert-that doc:name="The audit trail" expression="#[vars.audit]" is="#[MunitTools::equalTo([['authorise', 'payment', 'ORDER-CIRCUIT-OPEN', 'failure', 'synthetic-client-1']])]"/>
+      <munit-tools:assert-that doc:name="After resetTimeout the test call went through and closed it" expression="#[vars.response]" is="#[MunitTools::equalTo(201)]"/>
+    </munit:validation>
+  </munit:test>
 </mule>

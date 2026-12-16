@@ -5,6 +5,12 @@ tenavu:
   # true lets an event written at DEBUG carry the payload, masked.
   payload.enabled: "true"
 
+# Small numbers, to see the circuit open on your machine: five failed calls open it for 10 s.
+circuit:
+  windowSize: "5"
+  minimumCalls: "5"
+  resetTimeout: "10000"
+
 audit:
   user.released: "true"
 
