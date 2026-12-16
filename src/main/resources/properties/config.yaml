@@ -12,6 +12,15 @@ processor:
     response: "2000"
     connection: "1000"
 
+# tenavu-circuit-breaker around the card processor (impl/payments.xml, charge-card): over the last
+# windowSize calls, once minimumCalls were made, a failure rate of failureRateThreshold % opens the
+# circuit; resetTimeout (ms) later, one test call decides whether it closes again.
+circuit:
+  windowSize: "20"
+  minimumCalls: "10"
+  failureRateThreshold: "50"
+  resetTimeout: "30000"
+
 settlement:
   queue: "payments.settlement"
 
