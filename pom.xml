@@ -24,7 +24,7 @@
     <mule-maven-plugin.version>4.9.1</mule-maven-plugin.version>
     <munit.version>3.6.3</munit.version>
     <mule-http-connector.version>1.11.3</mule-http-connector.version>
-    <mule-sockets-connector.version>1.2.5</mule-sockets-connector.version>
+    <mule-sockets-connector.version>1.2.9</mule-sockets-connector.version>
     <mule-apikit-module.version>1.13.7</mule-apikit-module.version>
     <mule-file-connector.version>1.5.5</mule-file-connector.version>
     <mule-db-connector.version>1.16.0</mule-db-connector.version>
