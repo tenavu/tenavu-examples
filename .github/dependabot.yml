@@ -28,7 +28,7 @@ updates:
     # Java stays at 17, what CE 4.9.x runs on.
     ignore:
       - dependency-name: eclipse-temurin
-        versions: ["[18,)"]
+        versions: [">= 18"]
   - package-ecosystem: maven
     directory: /
     schedule:
