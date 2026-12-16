@@ -5,10 +5,15 @@ tenavu:
   # true lets an event written at DEBUG carry the payload, masked.
   payload.enabled: "true"
 
+# tenavu-circuit-breaker around the card processor (impl/payments.xml, charge-card): over the last
+# windowSize calls, once minimumCalls were made, a failure rate above failureRateThreshold % opens the
+# circuit; resetTimeout (ms) later, one test call decides whether it closes again. The keys are only in
+# the files of each environment: a key also in config.yaml would take its value from there.
 # Small numbers, to see the circuit open on your machine: five failed calls open it for 10 s.
 circuit:
   windowSize: "5"
   minimumCalls: "5"
+  failureRateThreshold: "50"
   resetTimeout: "10000"
 
 audit:

@@ -240,13 +240,14 @@ HTTP 500 from the processor count as circuit failures; a declined card (`PAYMENT
 not. When the circuit is open, the call is not attempted and the API answers `503` with code
 `CB-503` (`TENAVU-CIRCUIT-BREAKER:OPEN` in [`errors.yaml`](src/main/resources/tenavu/errors.yaml)).
 
-The numbers are properties, in the `circuit` block of
-[`config.yaml`](src/main/resources/properties/config.yaml): over the last 20 calls, once 10 were
-made, more than 50 % failed opens the circuit for 30 s. On your machine,
+The numbers are properties, in the `circuit` block of each environment's file. In
+[`config-dev.yaml`](src/main/resources/properties/config-dev.yaml): over the last 20 calls, once 10
+were made, more than 50 % failed opens the circuit for 30 s. On your machine,
 [`config-local.yaml`](src/main/resources/properties/config-local.yaml) makes them small: run
 `2-errors/processor-error` five times, then `2-errors/circuit-open` answers `503` at once,
 without calling the processor; 10 s later, a good payment closes the circuit again. The MUnit test
-`circuit-opens-and-closes` does the same with a 1 s wait.
+`circuit-opens-and-closes` does the same with a 1 s wait. The block is not in `config.yaml`: Mule
+takes a key that is in both files from `config.yaml`, so an environment could not change it.
 
 The state of the circuit is kept in the runtime's persistent Object Store, which CloudHub 2.0
 shares across the replicas of an application: one replica that sees the failures opens the circuit

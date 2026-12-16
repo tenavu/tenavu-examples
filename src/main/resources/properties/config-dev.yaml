@@ -11,3 +11,10 @@ audit:
 
 reconciliations:
   dir: "/tmp"
+
+# The circuit around the card processor: see config-local.yaml.
+circuit:
+  windowSize: "20"
+  minimumCalls: "10"
+  failureRateThreshold: "50"
+  resetTimeout: "30000"
