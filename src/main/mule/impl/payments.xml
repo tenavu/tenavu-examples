@@ -73,7 +73,7 @@
       <tenavu-logger:log-request eventName="payments.card_authorisation" message="Card authorisation" peer="card-processor"
         processStage="card_authorisation" target="authorisation" doc:name="Log the authorisation call">
         <!-- Declined cards (HTTP:FORBIDDEN -> PAYMENT:DECLINED) do not count as circuit failures. -->
-        <!-- The numbers are properties (config.yaml): each environment can have its own. -->
+        <!-- The numbers are properties, in the file of each environment (config-local.yaml, config-dev.yaml). -->
         <tenavu-circuit-breaker:execute circuitBreakerKey="card-processor"
           windowSize="${circuit.windowSize}" minimumCalls="${circuit.minimumCalls}"
           failureRateThreshold="${circuit.failureRateThreshold}" resetTimeout="${circuit.resetTimeout}"
