@@ -19,7 +19,7 @@
     <tenavu-logger.version>1.0.0</tenavu-logger.version>
     <tenavu-errors.version>1.0.0</tenavu-errors.version>
     <tenavu-audit.version>1.0.0</tenavu-audit.version>
-    <tenavu-circuit-breaker.version>2.1.0</tenavu-circuit-breaker.version>
+    <tenavu-circuit-breaker.version>2.1.1</tenavu-circuit-breaker.version>
     <!-- The newest versions seen to run on Mule 4.9.x (app.runtime 4.9.1 for the circuit breaker). -->
     <mule-maven-plugin.version>4.9.1</mule-maven-plugin.version>
     <munit.version>3.6.3</munit.version>
