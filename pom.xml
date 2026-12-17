@@ -4,6 +4,15 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
+  <!-- From Maven Central, by coordinates: the versions of the tenavu and MuleSoft connectors, of the plugins and of
+       MUnit come from this parent and its BOMs (tenavu-bom). Only what they do not manage is versioned here. -->
+  <parent>
+    <groupId>com.tenavu</groupId>
+    <artifactId>tenavu-app-parent</artifactId>
+    <version>1.1.1</version>
+    <relativePath/>
+  </parent>
+
   <groupId>com.tenavu.examples</groupId>
   <artifactId>payments-app</artifactId>
   <version>1.0.0-SNAPSHOT</version>
@@ -13,23 +22,6 @@
   <description>Example Mule application of the tenavu connectors: logger, errors, audit and circuit breaker</description>
 
   <properties>
-    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <maven.compiler.release>17</maven.compiler.release>
-    <app.runtime>4.9.1</app.runtime>
-    <tenavu-logger.version>1.0.0</tenavu-logger.version>
-    <tenavu-errors.version>1.0.0</tenavu-errors.version>
-    <tenavu-audit.version>1.0.0</tenavu-audit.version>
-    <tenavu-circuit-breaker.version>2.1.1</tenavu-circuit-breaker.version>
-    <!-- The newest versions seen to run on Mule 4.9.x (app.runtime 4.9.1 for the circuit breaker). -->
-    <mule-maven-plugin.version>4.9.1</mule-maven-plugin.version>
-    <munit.version>3.6.3</munit.version>
-    <mule-http-connector.version>1.11.3</mule-http-connector.version>
-    <mule-sockets-connector.version>1.2.5</mule-sockets-connector.version>
-    <mule-apikit-module.version>1.13.7</mule-apikit-module.version>
-    <mule-file-connector.version>1.5.5</mule-file-connector.version>
-    <mule-db-connector.version>1.16.0</mule-db-connector.version>
-    <mule-jms-connector.version>1.10.3</mule-jms-connector.version>
-    <mule-wsc-connector.version>2.1.4</mule-wsc-connector.version>
     <h2.version>2.2.224</h2.version>
     <activemq.version>5.19.8</activemq.version>
     <tenavu.logger.lines>${project.build.directory}/tenavu-logger-lines.log</tenavu.logger.lines>
@@ -39,57 +31,48 @@
     <dependency>
       <groupId>com.tenavu</groupId>
       <artifactId>tenavu-logger-connector</artifactId>
-      <version>${tenavu-logger.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
     <dependency>
       <groupId>com.tenavu</groupId>
       <artifactId>tenavu-errors-connector</artifactId>
-      <version>${tenavu-errors.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
     <dependency>
       <groupId>com.tenavu</groupId>
       <artifactId>tenavu-audit-connector</artifactId>
-      <version>${tenavu-audit.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
     <dependency>
       <groupId>com.tenavu</groupId>
       <artifactId>tenavu-circuit-breaker-connector</artifactId>
-      <version>${tenavu-circuit-breaker.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
     <dependency>
       <groupId>org.mule.modules</groupId>
       <artifactId>mule-apikit-module</artifactId>
-      <version>${mule-apikit-module.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
     <dependency>
       <groupId>org.mule.connectors</groupId>
       <artifactId>mule-http-connector</artifactId>
-      <version>${mule-http-connector.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
     <dependency>
       <groupId>org.mule.connectors</groupId>
       <artifactId>mule-sockets-connector</artifactId>
-      <version>${mule-sockets-connector.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
     <!-- The reconciliation file is kept and read back; the tests also read the written log lines. -->
     <dependency>
       <groupId>org.mule.connectors</groupId>
       <artifactId>mule-file-connector</artifactId>
-      <version>${mule-file-connector.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
     <!-- Payments are kept in H2, in memory: the example needs no database server. -->
     <dependency>
       <groupId>org.mule.connectors</groupId>
       <artifactId>mule-db-connector</artifactId>
-      <version>${mule-db-connector.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
     <dependency>
@@ -101,7 +84,6 @@
     <dependency>
       <groupId>org.mule.connectors</groupId>
       <artifactId>mule-jms-connector</artifactId>
-      <version>${mule-jms-connector.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
     <dependency>
@@ -118,20 +100,17 @@
     <dependency>
       <groupId>org.mule.connectors</groupId>
       <artifactId>mule-wsc-connector</artifactId>
-      <version>${mule-wsc-connector.version}</version>
       <classifier>mule-plugin</classifier>
     </dependency>
     <dependency>
       <groupId>com.mulesoft.munit</groupId>
       <artifactId>munit-runner</artifactId>
-      <version>${munit.version}</version>
       <classifier>mule-plugin</classifier>
       <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>com.mulesoft.munit</groupId>
       <artifactId>munit-tools</artifactId>
-      <version>${munit.version}</version>
       <classifier>mule-plugin</classifier>
       <scope>test</scope>
     </dependency>
@@ -142,7 +121,6 @@
       <plugin>
         <groupId>org.mule.tools.maven</groupId>
         <artifactId>mule-maven-plugin</artifactId>
-        <version>${mule-maven-plugin.version}</version>
         <extensions>true</extensions>
         <!-- The DB and JMS connectors load the driver and the broker from the application. -->
         <configuration>
@@ -166,7 +144,6 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-clean-plugin</artifactId>
-        <version>3.5.0</version>
         <executions>
           <execution>
             <id>delete-previous-lines</id>
@@ -191,7 +168,6 @@
       <plugin>
         <groupId>com.mulesoft.munit.tools</groupId>
         <artifactId>munit-maven-plugin</artifactId>
-        <version>${munit.version}</version>
         <executions>
           <execution>
             <id>test</id>
@@ -202,8 +178,6 @@
           </execution>
         </executions>
         <configuration>
-          <runtimeVersion>${app.runtime}</runtimeVersion>
-          <runtimeProduct>MULE</runtimeProduct>
           <dynamicPorts>
             <dynamicPort>http.port</dynamicPort>
             <dynamicPort>processor.port</dynamicPort>
@@ -221,13 +195,6 @@
   </build>
 
   <repositories>
-    <repository>
-      <id>mulesoft-releases</id>
-      <url>https://repository.mulesoft.org/releases/</url>
-      <snapshots>
-        <enabled>false</enabled>
-      </snapshots>
-    </repository>
     <!-- A library of APIkit is only here. -->
     <repository>
       <id>mulesoft-public</id>
@@ -237,13 +204,4 @@
       </snapshots>
     </repository>
   </repositories>
-  <pluginRepositories>
-    <pluginRepository>
-      <id>mulesoft-releases</id>
-      <url>https://repository.mulesoft.org/releases/</url>
-      <snapshots>
-        <enabled>false</enabled>
-      </snapshots>
-    </pluginRepository>
-  </pluginRepositories>
 </project>
