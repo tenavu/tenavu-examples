@@ -255,8 +255,9 @@ for all of them.
 
 ## Use the connectors in your own application
 
-1. Copy the four `com.tenavu` dependencies from [`pom.xml`](pom.xml); they are on Maven Central, so no
-   other repository is needed for them. Mind the names: `tenavu-logger-connector`, `tenavu-errors-connector`
+1. Copy the `<parent>` and the four `com.tenavu` dependencies from [`pom.xml`](pom.xml). The parent,
+   `tenavu-app-parent`, and the connectors are on Maven Central, so no other repository is needed for them;
+   the parent gives the dependencies their versions, so they have none. Mind the names: `tenavu-logger-connector`, `tenavu-errors-connector`
    (with an *s*), `tenavu-audit-connector` and `tenavu-circuit-breaker-connector`.
 2. Copy the `tenavu` and `audit` properties of [`config.yaml`](src/main/resources/properties/config.yaml) and
    [`config-local.yaml`](src/main/resources/properties/config-local.yaml), and put your values: step 4
